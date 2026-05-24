@@ -1,0 +1,10 @@
+{
+  "missionId": "drive_10m",
+  "sourceText": "Drive 10 meters",
+  "intent": {
+    "type": "drive_distance",
+    "direction": "forward",
+    "distanceMeters": 10,
+    "toleranceMeters": 0.2
+  }
+}

@@ -1,0 +1,217 @@
+# ModuBot AI — Development Plan
+
+> **EPIC-00.7** · Target DX and roadmap · Last updated: 2026-05-23
+
+## Status
+
+**EPIC-00 is documentation and baseline only.** No application code, monorepo, or runnable services exist yet. **Implementation begins in EPIC-01.**
+
+## Target Developer Experience
+
+The following commands define the intended local workflow. They will be wired up in EPIC-01 and subsequent epics.
+
+```bash
+pnpm install      # Install all workspace dependencies
+pnpm dev          # Start web + api in development mode (Docker Compose optional)
+pnpm build        # Production build for all packages and apps
+pnpm test         # Run unit and integration tests
+pnpm lint         # ESLint across monorepo
+pnpm typecheck    # TypeScript strict check, no emit
+```
+
+### Docker Compose (local AI lab)
+
+```bash
+# From repo root (after EPIC-01)
+docker compose -f infra/docker-compose.local.yml up -d
+
+# Pull Ollama model (first time — EPIC-09)
+docker exec modubot-ollama ollama pull qwen3-coder-next
+# or: docker exec modubot-ollama ollama pull qwen3
+```
+
+See [devops-architecture.md](./devops-architecture.md) and [infra/docker-compose.local.yml](../infra/docker-compose.local.yml).
+
+### Environment Setup
+
+1. Copy `infra/env/.env.example` to `infra/env/.env.local` (gitignored).
+2. Never commit real secrets, API keys, or production credentials.
+3. Use `LLM_PROVIDER=mock` for development without GPU.
+
+## Future Project Structure
+
+```
+modubot-ai/
+├── apps/
+│   ├── web/                 # Next.js — ModuBot Training Lab UI
+│   └── api/                 # Fastify — validation, sim, training API
+├── services/
+│   └── controller/          # Python/PyTorch — trainable policy (EPIC-08)
+├── packages/
+│   ├── domain/              # Zod schemas, shared types
+│   ├── dsl/                 # Module command DSL, static validator
+│   ├── sim/                 # Deterministic 2D simulation core
+│   ├── training/            # Scoring, optimizer, training loop
+│   └── shared/              # Utilities, constants, test helpers
+├── docs/                    # Architecture and product docs (EPIC-00)
+├── examples/                # Reference JSON fixtures
+├── infra/
+│   ├── docker-compose.local.yml
+│   ├── env/
+│   └── n8n/workflows/
+└── package.json             # pnpm workspace root
+```
+
+### Package Responsibilities
+
+| Package    | Responsibility                             |
+| ---------- | ------------------------------------------ |
+| `domain`   | Single source of truth for entity schemas  |
+| `dsl`      | Compile intent → script; validate scripts  |
+| `sim`      | Run scripts; emit telemetry                |
+| `training` | Score runs; optimizer mutations            |
+| `shared`   | Cross-cutting helpers                      |
+| `apps/web` | Training Lab UI                            |
+| `apps/api` | HTTP API; orchestrates packages; calls n8n |
+
+## Technology Choices _(planned, not installed in EPIC-00)_
+
+| Layer         | Choice                                         | Epic                 |
+| ------------- | ---------------------------------------------- | -------------------- |
+| Monorepo      | pnpm workspaces + Turborepo                    | EPIC-01              |
+| Frontend      | Next.js, React                                 | EPIC-10              |
+| Backend       | Fastify, TypeScript                            | EPIC-06              |
+| Validation    | Zod                                            | EPIC-02              |
+| Simulation    | Custom 2D integrator _(Rapier optional later)_ | EPIC-03              |
+| Rendering     | Canvas or PixiJS                               | EPIC-10              |
+| LLM local     | Ollama (`qwen3-coder-next` / `qwen3`)          | EPIC-09              |
+| RL controller | PyTorch, Stable-Baselines3 / TorchRL           | EPIC-08              |
+| Workflows     | n8n                                            | EPIC-09 _(optional)_ |
+| CI            | GitHub Actions                                 | EPIC-01              |
+
+## Epic Roadmap
+
+### EPIC-01 — Monorepo, Dev Environment, CI
+
+- pnpm workspace scaffold
+- TypeScript, ESLint, Prettier baseline
+- `pnpm dev` / `build` / `test` / `lint` / `typecheck`
+- GitHub Actions CI
+- Add `apps/web/Dockerfile` and `apps/api/Dockerfile` (minimal but runnable images)
+- Uncomment `web` and `api` in `infra/docker-compose.local.yml` — Docker is not a future placeholder after EPIC-01
+
+### EPIC-02 — Domain Model & Schemas
+
+**Status:** DONE — see [reports/EPIC-02.md](./reports/EPIC-02.md)
+
+- Zod schemas and typed fixtures in `@modubot/domain`
+- API diagnostic route `GET /domain/mvp`; web domain baseline screen
+- Example JSON compatibility tests; Docker/CI wiring for domain dependency
+- **Did not implement:** AI parser, simulation runner, training loop, optimizer — contracts only; AI deferred to EPIC-07+
+
+### EPIC-03 — Physics Simulation Core
+
+**Status:** DONE — see [reports/epic-03-simulation-core.md](./reports/epic-03-simulation-core.md)
+
+- Deterministic fixed-step 2D integrator in `@modubot/sim`
+- `ROTATE` command execution via interim `MvpMotorScriptInput`
+- `TelemetryPoint[]` + `SimulationResult` emission; golden tests for reference script
+- API diagnostic `GET /simulation/smoke`; web readiness panel (no execution UI)
+- Reference script outcome: **failed** (undershoot ~2.83 m / 10 m target)
+
+### EPIC-04 — Module Command DSL
+
+**Status:** DONE — see [reports/epic-04-module-command-dsl.md](./reports/epic-04-module-command-dsl.md)
+
+- Formal `@modubot/dsl` package — `ModuleScript`, `MotorRotateCommand`, parse, validate, pretty-print
+- Legacy EPIC-00 script normalization; static validator with structured error codes
+- `@modubot/sim` and API smoke consume validated `ModuleScript`; web DSL readiness panel (no execution UI)
+
+### EPIC-05 — Mission Parser & Compiler
+
+**Status:** DONE — see [reports/epic-05-parser-compiler.md](./reports/epic-05-parser-compiler.md)
+
+- `@modubot/compiler` — rule-based parser (EN/RU), drive-distance compiler, `parseAndCompileMission`
+- Sim integration proof; API `GET /compiler/smoke`; web parser/compiler readiness panel
+- Compiled baseline undershoots (~2.83 m / 10 m) — expected until EPIC-07
+
+### EPIC-06 — Simulation Runner API & Runtime Web UI
+
+**Status:** DONE — see [reports/EPIC-06.md](./reports/EPIC-06.md)
+
+- Product routes: `POST /mission/parse`, `/script/compile`, `/simulation/run`, `/mission/run`
+- Typed web client + `MissionRuntimeLab` runtime UI (API-only execution boundary)
+- Docker vertical slice: web + api; diagnostic smokes preserved; ai-lab optional
+- `"drive 10 meters"` → pipeline completes, simulation **failed** undershoot (~2.83 m) by design until EPIC-07
+
+### EPIC-07 — Training Loop / Script Optimizer _(Level A)_
+
+- Heuristic parameter mutation (`speed`, `durationMs`) — **no neural weights**
+- Multi-run session with run history
+- Best-run selection; proves parse → compile → sim → patch loop
+
+### EPIC-08 — Local AI Controller _(Level B)_
+
+- Python/PyTorch service (`services/controller/`)
+- Small policy network; PPO via Stable-Baselines3 or TorchRL
+- Learns script parameters from simulation reward; updates weights
+- API orchestrates; static validator always gates patches
+
+### EPIC-09 — Ollama Engineering Critic _(Level C — LLM layer)_
+
+- n8n + Ollama integration for mission parsing assist
+- Failed-run diagnosis and constrained patch rationale
+- Models: `qwen3-coder-next` (preferred) or `qwen3`
+- `LLM_PROVIDER=ollama` / `n8n`; mock/rule-based path remains default
+
+### EPIC-10 — Frontend Simulation UI
+
+- ModuBot Training Lab layout per [ui-wireframe.md](./ui-wireframe.md)
+- Viewport replay
+- State machine implementation
+
+### EPIC-11 — Telemetry, Run History, Script Diff
+
+- Run history persistence (in-memory or DB)
+- Script diff panel
+- Telemetry charts _(minimal)_
+
+### EPIC-12 — Demo Polish & GitHub Packaging
+
+- README, demo GIF, example session export
+- Portfolio narrative
+- Optional demo report via n8n
+
+## Definition of Done — EPIC-00
+
+- [x] MVP scope documented
+- [x] Architecture pipeline documented
+- [x] Domain model documented
+- [x] Simulation assumptions documented
+- [x] UI wireframe and states documented
+- [x] DevOps / LLM / n8n baseline documented
+- [x] Example robot, mission, script JSON
+- [x] Docker Compose skeleton and env example
+- [ ] **No app implementation** _(by design)_
+
+## Completion Reports
+
+Implementation summaries for finished epics:
+
+- [reports/README.md](./reports/README.md) — index
+- [reports/EPIC-00.md](./reports/EPIC-00.md) — Product & Architecture Baseline
+- [reports/EPIC-01.md](./reports/EPIC-01.md) — Monorepo & Dev Environment (Streams A–C2)
+- [reports/EPIC-02.md](./reports/EPIC-02.md) — Domain Model & Zod Schemas (Streams A–E)
+- [reports/epic-03-simulation-core.md](./reports/epic-03-simulation-core.md) — Physics Simulation Core (Streams A–H)
+- [reports/epic-04-module-command-dsl.md](./reports/epic-04-module-command-dsl.md) — Module Command DSL (Streams A–I)
+- [reports/epic-05-parser-compiler.md](./reports/epic-05-parser-compiler.md) — Parser & Compiler (Streams A–I)
+- [reports/EPIC-06.md](./reports/EPIC-06.md) — Simulation Runner API & Runtime Web UI (Streams A–G)
+
+## Related Documents
+
+- [ai-architecture.md](./ai-architecture.md) — two-layer AI decision and maturity levels
+- [mvp-scope.md](./mvp-scope.md)
+- [architecture.md](./architecture.md)
+- [devops-architecture.md](./devops-architecture.md)
+- [local-llm-strategy.md](./local-llm-strategy.md)
+- [n8n-integration.md](./n8n-integration.md)

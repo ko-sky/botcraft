@@ -1,0 +1,18 @@
+{
+  "scriptId": "drive_10m_initial",
+  "robotId": "simple_car_v1",
+  "commands": [
+    {
+      "moduleId": "left_motor",
+      "op": "ROTATE",
+      "speed": 0.7,
+      "durationMs": 14000
+    },
+    {
+      "moduleId": "right_motor",
+      "op": "ROTATE",
+      "speed": 0.7,
+      "durationMs": 14000
+    }
+  ]
+}

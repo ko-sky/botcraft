@@ -1,0 +1,34 @@
+# ModuBot AI — Epic Completion Reports
+
+Implementation progress reports for the ModuBot AI repository. Each file summarizes what was delivered, validation status, and follow-up items for a given epic.
+
+| Report                                                           | Epic                            | Status                  |
+| ---------------------------------------------------------------- | ------------------------------- | ----------------------- |
+| [EPIC-00.md](./EPIC-00.md)                                       | Product & Architecture Baseline | **DONE**                |
+| [EPIC-01.md](./EPIC-01.md)                                       | Monorepo & Dev Environment      | **DONE** (Streams A–C2) |
+| [EPIC-02.md](./EPIC-02.md)                                       | Domain Model & Zod Schemas      | **DONE** (Streams A–E)  |
+| [epic-03-simulation-core.md](./epic-03-simulation-core.md)       | Physics Simulation Core         | **DONE** (Streams A–H)  |
+| [epic-04-module-command-dsl.md](./epic-04-module-command-dsl.md) | Module Command DSL              | **DONE** (Streams A–I)  |
+| [epic-05-parser-compiler.md](./epic-05-parser-compiler.md)       | Parser & Compiler               | **DONE** (Streams A–I)  |
+| [EPIC-06.md](./EPIC-06.md)                                       | Simulation Runner API & Web UI  | **DONE** (Streams A–G)  |
+
+## Scope of this folder
+
+These reports describe **what was actually built in the repository**, not the full future roadmap. Product architecture specs remain in the parent `docs/` directory (e.g. `mvp-scope.md`, `architecture.md`).
+
+## Quick timeline
+
+```
+EPIC-00  →  docs, examples, infra skeleton
+EPIC-01  →  monorepo tooling → packages → api → web + Docker
+EPIC-02  →  @modubot/domain schemas → api/web integration → CI/Docker
+EPIC-03  →  @modubot/sim core → smoke API → web readiness → CI/Docker
+EPIC-04  →  @modubot/dsl → sim/API integration → web DSL panel → CI/Docker
+EPIC-05  →  @modubot/compiler → sim smoke → /compiler/smoke → web panel → CI/Docker
+EPIC-06  →  product API routes → /mission/run → web runtime UI → Docker vertical slice → final QA
+```
+
+## Related documents
+
+- [development-plan.md](../development-plan.md) — full epic roadmap (EPIC-03+)
+- [devops-architecture.md](../devops-architecture.md) — Docker-first local lab

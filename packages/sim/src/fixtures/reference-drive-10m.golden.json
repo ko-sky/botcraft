@@ -1,0 +1,10 @@
+{
+  "status": "failed",
+  "targetDistanceMeters": 10,
+  "actualDistanceMeters": 2.8324599364765253,
+  "errorMeters": -7.167540063523475,
+  "durationMs": 14000,
+  "batteryUsedWh": 0.9800000000002029,
+  "telemetryLength": 876,
+  "reason": "Undershoot: travelled 2.832 m, below success band minimum 9.8 m."
+}

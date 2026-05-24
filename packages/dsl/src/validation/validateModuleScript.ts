@@ -1,0 +1,140 @@
+import type { RobotDefinition, ValidationIssue, ValidationResult } from "@modubot/domain";
+
+import { MVP_MODULE_COMMAND_OPS } from "../constants.js";
+import type { ModuleScript } from "../schemas/script.js";
+import { MODULE_SCRIPT_VALIDATION_CODES as CODES } from "./issueCodes.js";
+
+function findRobotModule(robot: RobotDefinition, moduleId: string) {
+  return robot.modules.find((module) => module.moduleId === moduleId);
+}
+
+function isSupportedMvpOp(op: string): boolean {
+  return (MVP_MODULE_COMMAND_OPS as readonly string[]).includes(op);
+}
+
+/**
+ * Static validation of a parsed {@link ModuleScript} against a {@link RobotDefinition}.
+ *
+ * Pure and deterministic — does not run simulation, mutate the script, or call external services.
+ */
+export function validateModuleScript(
+  script: ModuleScript,
+  robot: RobotDefinition,
+): ValidationResult {
+  const issues: ValidationIssue[] = [];
+
+  if (script.robotId !== robot.robotId) {
+    issues.push({
+      code: CODES.SCRIPT_ROBOT_MISMATCH,
+      message: `Script robotId "${script.robotId}" does not match robot "${robot.robotId}".`,
+      path: "robotId",
+    });
+  }
+
+  const leftCommands = script.commands.filter((command) => command.moduleId === "left_motor");
+  const rightCommands = script.commands.filter((command) => command.moduleId === "right_motor");
+
+  if (leftCommands.length === 0) {
+    issues.push({
+      code: CODES.MISSING_LEFT_MOTOR_COMMAND,
+      message: "Module script must include at least one left_motor command.",
+      path: "commands",
+    });
+  }
+
+  if (rightCommands.length === 0) {
+    issues.push({
+      code: CODES.MISSING_RIGHT_MOTOR_COMMAND,
+      message: "Module script must include at least one right_motor command.",
+      path: "commands",
+    });
+  }
+
+  const leftCommand = leftCommands[0];
+  const rightCommand = rightCommands[0];
+
+  if (leftCommand && rightCommand && leftCommand.durationMs !== rightCommand.durationMs) {
+    issues.push({
+      code: CODES.INCOMPATIBLE_MOTOR_DURATIONS,
+      message: `left_motor durationMs (${leftCommand.durationMs}) does not match right_motor durationMs (${rightCommand.durationMs}) for MVP drive-distance scripts.`,
+      path: "commands",
+    });
+  }
+
+  for (const [index, command] of script.commands.entries()) {
+    const pathPrefix = `commands[${index}]`;
+    const module = findRobotModule(robot, command.moduleId);
+
+    if (!module) {
+      issues.push({
+        code: CODES.UNKNOWN_MODULE,
+        message: `Command references module '${command.moduleId}', but robot '${robot.robotId}' does not contain that module.`,
+        path: `${pathPrefix}.moduleId`,
+      });
+      continue;
+    }
+
+    if (module.type !== "motor") {
+      issues.push({
+        code: CODES.UNSUPPORTED_MODULE_TYPE,
+        message: `Module '${command.moduleId}' on robot '${robot.robotId}' is type '${module.type}', not a motor.`,
+        path: `${pathPrefix}.moduleId`,
+      });
+      continue;
+    }
+
+    if (!isSupportedMvpOp(command.op)) {
+      issues.push({
+        code: CODES.UNSUPPORTED_OPERATION,
+        message: `Operation '${command.op}' is not supported on module '${command.moduleId}'.`,
+        path: `${pathPrefix}.op`,
+      });
+    }
+
+    if (command.durationMs <= 0) {
+      issues.push({
+        code: CODES.INVALID_DURATION,
+        message: "durationMs must be greater than 0.",
+        path: `${pathPrefix}.durationMs`,
+      });
+    }
+
+    if (command.speed < -1 || command.speed > 1) {
+      issues.push({
+        code: CODES.INVALID_SPEED,
+        message: `speed ${command.speed} is outside the allowed range [-1, 1].`,
+        path: `${pathPrefix}.speed`,
+      });
+    } else if (command.speed > module.maxSpeed) {
+      issues.push({
+        code: CODES.INVALID_SPEED,
+        message: `speed ${command.speed} exceeds maxSpeed ${module.maxSpeed} for module '${command.moduleId}'.`,
+        path: `${pathPrefix}.speed`,
+      });
+    }
+  }
+
+  if (issues.length > 0) {
+    return { ok: false, issues };
+  }
+
+  return { ok: true };
+}
+
+export function assertValidModuleScript(script: ModuleScript, robot: RobotDefinition): void {
+  const result = validateModuleScript(script, robot);
+
+  if (!result.ok) {
+    throw new ModuleScriptValidationError(result.issues);
+  }
+}
+
+export class ModuleScriptValidationError extends Error {
+  readonly issues: ValidationIssue[];
+
+  constructor(issues: ValidationIssue[]) {
+    super(issues.map((issue) => issue.message).join("; "));
+    this.name = "ModuleScriptValidationError";
+    this.issues = issues;
+  }
+}

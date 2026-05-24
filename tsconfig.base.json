@@ -1,0 +1,25 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "exactOptionalPropertyTypes": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "allowSyntheticDefaultImports": true,
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "baseUrl": ".",
+    "paths": {
+      "@modubot/domain": ["packages/domain/src/index.ts"],
+      "@modubot/dsl": ["packages/dsl/src/index.ts"],
+      "@modubot/sim": ["packages/sim/src/index.ts"],
+      "@modubot/training": ["packages/training/src/index.ts"],
+      "@modubot/shared": ["packages/shared/src/index.ts"]
+    }
+  }
+}

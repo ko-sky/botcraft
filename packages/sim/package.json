@@ -1,0 +1,43 @@
+{
+  "name": "@modubot/sim",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ModuBot simulation runtime — deterministic execution and telemetry",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "@modubot/domain": "workspace:*",
+    "@modubot/dsl": "workspace:*"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "lint": "eslint src --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "devDependencies": {
+    "@modubot/compiler": "workspace:*",
+    "@types/node": "^22.15.32"
+  },
+  "turbo": {
+    "tasks": {
+      "test": {
+        "dependsOn": [
+          "@modubot/compiler#build",
+          "^build"
+        ]
+      }
+    }
+  }
+}

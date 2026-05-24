@@ -1,0 +1,29 @@
+{
+  "name": "@modubot/dsl",
+  "version": "0.0.0",
+  "private": true,
+  "description": "ModuBot module command DSL — scripts, validation, pretty-printing",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "lint": "eslint src --max-warnings 0",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@modubot/domain": "workspace:*",
+    "zod": "^3.25.67"
+  }
+}

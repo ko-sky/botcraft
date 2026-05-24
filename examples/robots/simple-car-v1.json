@@ -1,0 +1,30 @@
+{
+  "robotId": "simple_car_v1",
+  "name": "Simple Two-Wheel Car",
+  "modules": [
+    {
+      "moduleId": "left_motor",
+      "type": "motor",
+      "maxSpeed": 1.0,
+      "maxPower": 1.0
+    },
+    {
+      "moduleId": "right_motor",
+      "type": "motor",
+      "maxSpeed": 1.0,
+      "maxPower": 1.0
+    },
+    {
+      "moduleId": "battery",
+      "type": "battery",
+      "capacityWh": 100
+    }
+  ],
+  "physics": {
+    "massKg": 1.2,
+    "widthMeters": 0.3,
+    "lengthMeters": 0.45,
+    "wheelRadiusMeters": 0.05,
+    "frictionCoefficient": 0.08
+  }
+}
