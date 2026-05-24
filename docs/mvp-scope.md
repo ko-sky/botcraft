@@ -4,95 +4,112 @@
 
 ## Overview
 
-ModuBot AI is a system of **updatable instructions for a modular robot**. The browser-based Training Lab delivers the first vertical slice: a fixed two-wheel car receives a natural-language command, compiles it into per-motor commands, runs the instruction in simulation, collects telemetry, scores the result, and iterates via instruction patches.
+**ModuBot AI MVP:** a simple modular robot in a 2D world learns to reach a user-selected target point. The system runs multiple training attempts, updates validated per-module instructions, visualizes trajectories, and exposes why each instruction patch was applied.
 
-The two-motor car is the **first educational case**, not the architectural ceiling. The domain model, validator, and AI controller contracts are designed to extend to cameras, sensors, manipulators, and other modules without changing the core principle:
+The two-motor car (`simple_car_v1`) is the **first educational case**, not the architectural ceiling. The domain model, validator, and AI controller contracts extend to future modules without changing the core principle:
 
 **AI proposes instruction patches → backend validates → simulation proves → robot executes only validated instructions.**
 
-Two-layer AI: **Level A heuristic optimizer (EPIC-07 — DONE)** + **trainable controller (EPIC-08 — DONE)** + **engineering LLM (EPIC-09 — planned)**. See [ai-architecture.md](./ai-architecture.md).
+**Learning maturity (current):**
 
-## First Demo Scenario
+| Level | Description | Status |
+| ----- | ----------- | ------ |
+| **A** | Heuristic training loop (EPIC-07) | **DONE** |
+| **B** | Optional local trainable controller (EPIC-08) | **DONE** |
+| **C** | LLM engineering critic (Ollama / n8n) | **Post-MVP (EPIC-14)** — not required for visual MVP |
 
-**User command:** `"Drive 10 meters"` (or `"Проедь 10 метров"`)
+The MVP demonstrates learning through **repeated simulation attempts and validated instruction patches**, not through chat-like LLM reasoning. See [ai-architecture.md](./ai-architecture.md).
+
+## Nearest MVP Demo Scenario
+
+**User goal:** place a target point on a 2D map and run mission/training until the robot reaches it (within tolerance).
 
 **Expected flow:**
 
-1. Parse the command into a `MissionIntent` (`drive_distance`, forward, 10 m, ±0.2 m tolerance).
-2. Compile the intent into a `ModuleScript` (initial instruction) with `ROTATE` commands for `left_motor` and `right_motor`.
-3. Validate the script statically (module existence, supported ops, speed/duration bounds).
-4. Run the script in a 2D top-down simulation (open-loop — no mid-run feedback).
-5. Collect telemetry: position, velocity, distance travelled, battery, elapsed time.
-6. Score the run and determine whether the car reached 10 m within tolerance.
-7. **(EPIC-07 — DONE)** `POST /training/run` — multi-run duration patches, run history, best script selection. Typical: baseline ~2.83 m → patched ~10 m in **2 runs**.
+1. View or choose a simple robot assembly (`simple_car_v1`).
+2. Set start pose and **target point** on a 2D map.
+3. Compile `reach_point_2d` intent → initial `ModuleScript` per motor.
+4. Launch **training session** — multiple attempts on the same map.
+5. Each attempt: simulate → score → propose instruction patch → validate → re-simulate.
+6. UI renders all attempt trajectories:
+   - **Selected attempt** = thick solid line
+   - **Other attempts** = dashed lines
+   - **Best known** = clearly marked (★)
+7. Click any attempt → details panel: result, per-module instructions, patch reason, telemetry, observations placeholder.
 
-**Success criteria:** `actualDistanceMeters` is between 9.8 m and 10.2 m (achieved via training loop; single `/mission/run` still shows baseline undershoot by design).
+**Interim baseline (EPIC-07 — still supported):** `"Drive 10 meters"` / `"Проедь 10 метров"` via `drive_distance` and `POST /training/run` — typical success in **2 runs** (baseline ~2.83 m → patched ~10 m). This evolves to 2D target missions in EPIC-09.
 
 ## In Scope
 
-| Area                         | Description                                                                                 |
-| ---------------------------- | ------------------------------------------------------------------------------------------- |
-| **Fixed robot (first case)** | Simple two-wheel car (`simple_car_v1`) with `left_motor`, `right_motor`, and `battery`      |
-| **Modular architecture**     | Per-module commands, capability-aware validation; ready for future module types             |
-| **Mission type**             | `drive_distance` only                                                                       |
-| **Command input**            | Natural-language-like text: `"Drive 10 meters"` / `"Проедь 10 метров"`                      |
-| **MissionIntent schema**     | Structured intent with type, direction, distance, tolerance                                 |
-| **Per-module instruction**   | `ModuleScript` with `ROTATE` commands per motor (first Instruction Plan format)             |
-| **Instruction patches**      | **EPIC-07 DONE:** duration heuristic; **EPIC-08 DONE:** optional local_ai controller patches |
-| **Training loop (Level A)**  | **EPIC-07 DONE:** `POST /training/run`, `@modubot/training`, web training UI                |
-| **Static validation**        | Pre-simulation checks on modules, ops, speed, duration                                      |
-| **Simple simulation model**  | 2D top-down, deterministic, flat world, no obstacles; **open-loop**                         |
-| **Telemetry collection**     | Time, position, heading, velocity, battery, distance travelled                              |
-| **Scoring**                  | Pass/fail against target distance and tolerance; tier-based training score (EPIC-07)        |
-| **Local AI lab (baseline)**  | Docker-first architecture; Ollama + n8n as engineering assist (EPIC-09), not direct control |
+| Area | Description |
+| ---- | ----------- |
+| **Fixed robot assembly view** | Simple two-wheel car (`simple_car_v1`); summary panel, not a constructor |
+| **2D map** | Top-down world with start pose and user-placed target point |
+| **Mission / training launch** | Run single mission or multi-attempt training session |
+| **Multiple training attempts** | Same map, same target; session = overall training run |
+| **Trajectory rendering** | Path per attempt from simulation telemetry |
+| **Selected / best known attempt** | Thick line for selection; dashed for others; best known marked |
+| **Per-attempt details panel** | Result, score/status, distance to target, instructions per module |
+| **Patch reason / provenance** | Why each instruction patch was applied (heuristic or `local_ai`) |
+| **Telemetry summary** | Per-attempt metrics from simulation |
+| **Observations placeholder** | Empty/future-ready field for sensors (EPIC-12 hooks) |
+| **Per-module instruction** | `ModuleScript` with `ROTATE` commands — current executable format |
+| **Instruction patches** | EPIC-07 heuristic (default); EPIC-08 optional `local_ai` |
+| **Static validation** | Pre-simulation checks on modules, ops, speed, duration |
+| **Open-loop simulation** | Deterministic 2D integrator; instruction computed upfront |
+| **Scoring** | Target tolerance (distance to point or legacy drive-distance) |
 
-## Out of Scope
+## Out of Scope for MVP
 
-The following are explicitly **not** part of MVP-0 implementation (architecture must **not block** them later):
+The following are explicitly **not** part of the nearest MVP (architecture must **not block** them later):
 
+- Real sensors / cameras
 - Robot constructor or configurable chassis
-- Multiple robot parts beyond the fixed car _(schemas extend; UI does not)_
-- Legs, manipulators, grippers _(capability model documented; not simulated)_
-- Camera or other sensors _(observation contracts reserved)_
-- **Closed-loop** mid-run instruction updates _(open-loop only; EPIC-08 contracts ready)_
-- **EPIC-08+** PyTorch policy, speed patching, multi-head controller
-- **EPIC-09+** Ollama / n8n engineering critic
-- Obstacles, terrain, or map editor
-- Run history **persistence** _(in-memory session only in EPIC-07; DB in EPIC-11)_
-- Advanced physics (full rigid-body, suspension, slip models)
+- Manipulator / gripper modules
+- Closed-loop runtime execution (mid-run feedback)
+- **Ollama / n8n engineering critic** (moved to post-MVP EPIC-14)
+- Full PPO / Gymnasium RL framework
+- Real hardware execution
+- Database-heavy persistence _(in-memory session acceptable; DB optional/post-MVP)_
+- Obstacles, terrain editor, 3D viewport
 - Autonomous agent that bypasses validator/compiler
 - Generated executable JavaScript as robot control
 - Production deployment or cloud infrastructure
-- Full Instruction Runtime lifecycle layer _(partial in EPIC-07; formal in EPIC-11)_
+- Full Instruction Plan runtime _(ModuleScript remains executable format; formal runtime in EPIC-11)_
 
 ## Architectural Constraints (MVP)
 
-1. **Parser → Intent only.** The mission parser (LLM or rule-based) outputs `MissionIntent`. It never emits motor commands or simulation code.
-2. **Compiler → Initial instruction only.** The compiler maps intent + robot definition to a validated `ModuleScript` (v1).
+1. **Parser → Intent only.** Mission parser outputs `MissionIntent` (e.g. `reach_point_2d`). Never emits motor commands or simulation code.
+2. **Compiler → Initial instruction only.** Maps intent + robot definition to validated `ModuleScript` (v1).
 3. **AI → Patch only.** Optimizer and controller propose patches, not direct execution or arbitrary code.
-4. **Backend is source of truth.** Validation, simulation, scoring, patch application, and training sessions live in the ModuBot API—not in n8n, not in the browser, not in the LLM.
-5. **Untrusted AI output.** All LLM and n8n responses are validated with schemas before use.
+4. **Backend is source of truth.** Validation, simulation, scoring, patch application, and training sessions live in the ModuBot API — not in n8n, not in the browser, not in the LLM.
+5. **Untrusted AI output.** All LLM responses (post-MVP) are validated with schemas before use.
 6. **Deterministic simulation.** Same script + same config → same result.
-7. **Two AI layers, two jobs.** LLM parses and explains; PyTorch controller proposes patches (EPIC-08). EPIC-07 heuristic proves the pipeline without weights.
-8. **Module-aware.** Patches target only installed modules and allowed fields for each module type.
+7. **Heuristic default; local_ai opt-in.** EPIC-07 proves the pipeline without weights; EPIC-08 optional.
+8. **Module-aware.** Patches target only installed modules and allowed fields.
+9. **Web → API only.** Browser never calls controller, Ollama, or n8n directly.
 
 ## MVP Deliverables by Epic
 
-| Epic       | Deliverable                                |
-| ---------- | ------------------------------------------ |
-| EPIC-00    | Documentation, examples, infra skeleton    |
-| EPIC-01–07 | Monorepo through training loop — **DONE**  |
-| EPIC-08+   | Local AI controller, LLM critic, UI polish |
+| Epic | Deliverable |
+| ---- | ----------- |
+| EPIC-00–08 | Monorepo through self-learning core — **DONE** |
+| EPIC-09 | 2D world, target point mission model, trajectories |
+| EPIC-10 | 2D map training UI |
+| EPIC-11 | Instruction runtime, attempt history, `best_known` |
+| EPIC-12 | Observation hooks (schema/API/UI placeholder) |
+| EPIC-13 | Demo polish, GitHub packaging, MVP completion report |
+| EPIC-14+ | Local LLM engineering critic _(post-MVP)_ |
 
 See [development-plan.md](./development-plan.md) and [reports/EPIC-07.md](./reports/EPIC-07.md).
 
 ## Related Documents
 
-- [architecture.md](./architecture.md) — instruction-centric system architecture
-- [ai-architecture.md](./ai-architecture.md) — patches, module-aware controller, multi-head policy
-- [domain-model.md](./domain-model.md) — InstructionPlan, ScriptPatch, capabilities
+- [architecture.md](./architecture.md) — instruction-centric system architecture, nearest MVP pipeline
+- [ai-architecture.md](./ai-architecture.md) — Level A/B/C maturity, patch model
+- [domain-model.md](./domain-model.md) — World2D, TargetPoint, TrainingAttempt, ModuleScript
+- [ui-wireframe.md](./ui-wireframe.md) — 2D map Training Lab UI
 - [reports/EPIC-07.md](./reports/EPIC-07.md) — training loop completion report
 - [simulation-assumptions.md](./simulation-assumptions.md) — physics and success rules
-- [ui-wireframe.md](./ui-wireframe.md) — Training Lab UI
 - [devops-architecture.md](./devops-architecture.md) — Docker-first local lab
 - [development-plan.md](./development-plan.md) — full epic roadmap

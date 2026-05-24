@@ -31,7 +31,13 @@ EPIC-05  →  @modubot/compiler → sim smoke → /compiler/smoke → web panel 
 EPIC-06  →  product API routes → /mission/run → web runtime UI → Docker vertical slice → final QA
 EPIC-07  →  @modubot/training → /training/run → web training UI → docker:smoke → final QA
 EPIC-07.5 → instruction layer → patch strategies → API compat → web copy → regression anchor → EPIC-08 handoff
-EPIC-08  → controller boundary → Python service → policy baseline → API local_ai → web strategy UI → Docker ai-lab → safety → EPIC-09 handoff
+EPIC-08  → controller boundary → Python service → policy baseline → API local_ai → web strategy UI → Docker ai-lab → safety → EPIC-09 handoff (2D World)
+EPIC-09  → 2D world, Pose2D, TargetPoint, reach_point_2d mission, trajectories (planned)
+EPIC-10  → 2D map training UI, attempt trajectories, details panel (planned)
+EPIC-11  → instruction runtime, attempt history, best_known, patch provenance (planned)
+EPIC-12  → observation hooks — schema/API/UI placeholder (planned)
+EPIC-13  → MVP demo polish, GitHub packaging (planned)
+Post-MVP → EPIC-14 Local LLM Engineering Critic (Ollama / n8n)
 ```
 
 ## Related documents

@@ -129,9 +129,45 @@ Provenance (why this version exists):
 | Heuristic optimizer patch | EPIC-07          |
 | AI controller patch       | EPIC-08          |
 | Manual correction         | UI / operator    |
-| LLM critic suggestion     | EPIC-09          |
+| LLM critic suggestion     | EPIC-14 _(post-MVP)_ |
 
-The system must answer: which run produced this version, which patch was applied, whether validation passed, simulation outcome, and why it became `best_known`. **EPIC-07 (DONE)** delivers in-memory run history, `bestRun` selection, and script diff in the web UI — this evolves into the full **instruction versioning pattern** with persistence and lifecycle states (EPIC-11).
+The system must answer: which run produced this version, which patch was applied, whether validation passed, simulation outcome, and why it became `best_known`. **EPIC-07 (DONE)** delivers in-memory run history, `bestRun` selection, and script diff in the web UI — this evolves into the full **instruction versioning pattern** with attempt trajectories, persistence, and lifecycle states (EPIC-11).
+
+## Nearest MVP Architecture
+
+The visual learning MVP (EPIC-09–13) extends the existing pipeline from drive-distance to **2D target-point missions** with trajectory visualization and clickable attempt details.
+
+```
+Robot assembly fixture
+      ↓
+2D World + TargetPoint (+ start Pose2D)
+      ↓
+MissionIntent (reach_point_2d)
+      ↓
+Compiler → initial ModuleScript / InstructionCandidate
+      ↓
+Training loop → multiple TrainingAttempts
+      ↓
+Heuristic or local_ai proposes InstructionPatch
+      ↓
+Backend applies patch → DSL validates
+      ↓
+Simulation emits trajectory + telemetry (+ observations placeholder)
+      ↓
+Scoring selects best_known
+      ↓
+UI renders attempts on 2D map (selected = thick, others = dashed, best = marked)
+      ↓
+Click attempt → details panel (result, instructions, patch reason, telemetry, observations)
+```
+
+**Clarifications:**
+
+- **Open-loop only** for MVP — instruction computed upfront; no mid-run sensor feedback.
+- **Observations** captured as future-ready fields only (EPIC-12); real sensors/cameras are post-MVP.
+- **Heuristic default; `local_ai` opt-in** — unchanged from EPIC-07/08.
+- **LLM critic (EPIC-14)** is post-MVP — not on the critical path to the 2D map demo.
+- **ModuleScript** remains the executable format; full Instruction Plan runtime is EPIC-11+, not a blocker for MVP visuals.
 
 ## Open-Loop vs Closed-Loop
 
@@ -179,21 +215,23 @@ instruction → simulation → telemetry + observations
 
 AI controller and instruction runtime must be able to consume observations when proposing patches. MVP schemas reserve extension points; observation types are defined in [domain-model.md](./domain-model.md).
 
-## Two-Layer AI _(planned)_
+## Two-Layer AI _(MVP + post-MVP)_
 
-ModuBot uses **two distinct AI roles**, not one monolithic model:
+ModuBot uses **distinct AI roles** — not one monolithic model:
 
-| Layer                    | Technology                            | Role                                                                   |
-| ------------------------ | ------------------------------------- | ---------------------------------------------------------------------- |
-| **Engineering LLM**      | Ollama (`qwen3-coder-next` / `qwen3`) | Parse missions, diagnose failures, propose constrained patch rationale |
-| **Trainable controller** | Python + PyTorch policy network       | Propose instruction patches from simulation reward; update weights     |
+| Layer                    | Technology                            | Role                                                                   | MVP status |
+| ------------------------ | ------------------------------------- | ---------------------------------------------------------------------- | ---------- |
+| **Trainable controller** | Python + PyTorch policy network       | Propose instruction patches from simulation reward; update weights     | **EPIC-08 — DONE** (optional) |
+| **Heuristic optimizer**  | `@modubot/training` rules             | Duration patches without weights — default strategy                    | **EPIC-07 — DONE** |
+| **Engineering LLM**      | Ollama (`qwen3-coder-next` / `qwen3`) | Parse missions, diagnose failures, patch rationale _(not patch executor)_ | **Post-MVP EPIC-14** |
 
 ```
-LLM thinks and explains.  Controller proposes patches.  Simulator verifies.  Validator prevents cheating.
-Final output → validated instruction (ModuleScript today; Instruction Plan + version history tomorrow).
+Controller/heuristic propose patches.  Simulator verifies.  Validator prevents cheating.
+Final output → validated instruction (ModuleScript).
+LLM critic (post-MVP) adds human-readable rationale only — not required for visual MVP.
 ```
 
-Maturity path: **Level A** heuristic optimizer (**EPIC-07 — DONE**) → **Level B** module-aware policy (EPIC-08) → **Level C** LLM + RL together (EPIC-09). Full specification: [ai-architecture.md](./ai-architecture.md).
+Maturity path: **Level A** heuristic optimizer (**EPIC-07 — DONE**) → **Level B** module-aware policy (**EPIC-08 — DONE**) → **Level C** LLM critic (**post-MVP EPIC-14**, not required for visual MVP). Full specification: [ai-architecture.md](./ai-architecture.md).
 
 ## Layer Architecture
 
@@ -230,7 +268,7 @@ A dedicated layer between DSL / compiler / training and simulation runtime:
 | Compare versions          | Diff and score across runs                       |
 | Mark `best_known`         | Select winning plan for mission                  |
 
-First implementation: **EPIC-07 (DONE)** — `@modubot/training` (`runTrainingLoop`, `patchModuleScriptFromMetrics`, `POST /training/run`, web training UI). Formal Instruction Runtime package with lifecycle states and persistence: EPIC-11+.
+First implementation: **EPIC-07 (DONE)** — `@modubot/training` (`runTrainingLoop`, `patchModuleScriptFromMetrics`, `POST /training/run`, web training UI). Formal Instruction Runtime with attempt history, trajectories, lifecycle states, and persistence: **EPIC-11** (in-memory first).
 
 ## End-to-End Pipeline
 
@@ -257,11 +295,11 @@ Instruction Patch proposal
       ↓
 Script Optimizer (EPIC-07 — DONE)  ← Level A: heuristic duration patch
       ↓
-Trainable Controller (EPIC-08) ← Level B: module-aware policy heads
+Trainable Controller (EPIC-08 — DONE) ← Level B: module-aware policy heads
       ↓
-Engineering LLM Critic (EPIC-09) ← Level C: rationale + NL assist
+New instruction version → validate → simulate → history → trajectory
       ↓
-New instruction version → validate → simulate → history
+[Post-MVP] Engineering LLM Critic (EPIC-14) ← optional rationale + NL assist
 ```
 
 Training loop (all levels):
@@ -275,7 +313,7 @@ for run in 1..N:
   score = score(result)
   history.append(TrainingRun)
   runtime.recordVersion(plan', patch, result, score)
-  optional: LLM critique (EPIC-09) — rationale only
+  optional: LLM critique (EPIC-14, post-MVP) — rationale only
 return best_known plan
 ```
 
@@ -301,7 +339,7 @@ The UI collects mission text and triggers parse → compile → run. No business
 | ---------- | ---------------------------------------------------------- |
 | **Input**  | `missionText: string`, optional locale hints               |
 | **Output** | `MissionIntentDraft` → validated `MissionIntent`           |
-| **Owner**  | API (validation); n8n + Ollama (optional draft generation) |
+| **Owner**  | API (validation); n8n + Ollama _(post-MVP EPIC-14 — optional draft generation)_ |
 
 **Critical rule:** The parser **only extracts structured mission intent**. It does **not** generate executable control code, motor speeds, or simulation parameters.
 
@@ -318,9 +356,9 @@ Allowed output shape (MVP):
 
 Parser implementations:
 
-- **Rule-based** _(EPIC-05 — default)_ — deterministic EN/RU parsing
-- **Local LLM via Ollama** _(EPIC-09)_ — `LLM_PROVIDER=ollama`, models `qwen3-coder-next` or `qwen3`
-- **n8n orchestration** _(EPIC-09)_ — multi-step LLM workflows
+- **Rule-based** _(EPIC-05 — default)_ — deterministic EN/RU parsing; `drive_distance` today, `reach_point_2d` in EPIC-09
+- **Local LLM via Ollama** _(post-MVP EPIC-14)_ — `LLM_PROVIDER=ollama`
+- **n8n orchestration** _(post-MVP EPIC-14)_ — multi-step LLM workflows
 - **`LLM_PROVIDER=mock`** — CI and offline dev without GPU
 
 All parser output is treated as **untrusted** until the API validates it with Zod (or equivalent).
@@ -463,7 +501,7 @@ Does not patch `speed` (deferred to EPIC-08). Does not persist sessions (EPIC-11
 
 Weight updates happen in the controller service — not in the LLM. Simulation and validator stay in the API/training loop.
 
-### 10. Engineering LLM Critic _(EPIC-09 — Level C)_
+### 10. Engineering LLM Critic _(post-MVP EPIC-14 — Level C)_
 
 |            |                                                              |
 | ---------- | ------------------------------------------------------------ |
@@ -471,7 +509,7 @@ Weight updates happen in the controller service — not in the LLM. Simulation a
 | **Output** | Diagnosis text, constrained patch rationale                  |
 | **Owner**  | Ollama (+ optional n8n); API validates all structured output |
 
-LLM explains failures and suggests **high-level strategy**. Parameter learning remains with the controller (EPIC-08) or heuristic optimizer (EPIC-07).
+**Not on the MVP critical path.** LLM explains failures and suggests high-level strategy. Parameter learning remains with the controller (EPIC-08) or heuristic optimizer (EPIC-07).
 
 ---
 
@@ -479,22 +517,22 @@ LLM explains failures and suggests **high-level strategy**. Parameter learning r
 
 ```
 ┌─────────┐     ┌─────────┐     ┌──────────────┐
-│   web   │────▶│   api   │────▶│  controller  │  PyTorch policy (EPIC-08)
+│   web   │────▶│   api   │────▶│  controller  │  PyTorch policy (EPIC-08, optional)
 └─────────┘     └────┬────┘     └──────────────┘
                      │
          ┌───────────┼───────────┐
          ▼           ▼           ▼
     sim / dsl   n8n ──▶ ollama   training
-                (EPIC-09)        (orchestration + instruction versions)
+              (EPIC-14 post-MVP) (orchestration + instruction versions)
 ```
 
 | Service        | Responsibility                                                                       |
 | -------------- | ------------------------------------------------------------------------------------ |
 | **web**        | UI only; calls API                                                                   |
 | **api**        | Schemas, validation, compiler, simulation, scoring, `POST /training/run`, patch loop |
-| **controller** | _(EPIC-08)_ Module-aware policy; proposes instruction patches                        |
-| **n8n**        | _(EPIC-09)_ LLM workflow orchestration; never bypasses API validation                |
-| **ollama**     | _(EPIC-09)_ Local LLM inference (`qwen3-coder-next` / `qwen3`)                       |
+| **controller** | _(EPIC-08)_ Module-aware policy; proposes instruction patches _(optional)_          |
+| **n8n**        | _(EPIC-14 post-MVP)_ LLM workflow orchestration; never bypasses API validation       |
+| **ollama**     | _(EPIC-14 post-MVP)_ Local LLM inference                                             |
 
 See [devops-architecture.md](./devops-architecture.md), [n8n-integration.md](./n8n-integration.md), [local-llm-strategy.md](./local-llm-strategy.md).
 

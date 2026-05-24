@@ -17,7 +17,7 @@ With `LLM_PROVIDER=mock` (the default in `infra/env/.env.example`), the stack ru
 | Mode                  | Required services                             | AI services                    |
 | --------------------- | --------------------------------------------- | ------------------------------ |
 | **MVP baseline**      | `web`, `api`                                  | None — rule-based/mock parser  |
-| **Full local AI lab** | `web`, `api`, `n8n`, `n8n-postgres`, `ollama` | Optional enhancement (EPIC-09) |
+| **Full local AI lab** | `web`, `api`, `n8n`, `n8n-postgres`, `ollama` | Optional enhancement (post-MVP EPIC-14) |
 
 Minimum local run after EPIC-01:
 
@@ -136,11 +136,11 @@ Uses official `ollama/ollama` Docker image. Models stored in persistent volume `
 | Flow                 | Path                                                        |
 | -------------------- | ----------------------------------------------------------- |
 | Parse mission (mock) | web → api → rule-based/mock parser _(default MVP)_          |
-| Parse mission (AI)   | web → api → n8n → ollama → n8n → api (validate) _(EPIC-09)_ |
+| Parse mission (AI)   | web → api → n8n → ollama → n8n → api (validate) _(post-MVP EPIC-14)_ |
 | Simulate             | web → api → sim package (no n8n)                            |
 | Train (Level A)      | web → api → `POST /training/run` _(EPIC-07 — DONE)_         |
 | Train (Level B)      | web → api → controller service → validate → sim _(EPIC-08)_ |
-| Critique             | web → api → n8n → ollama _(EPIC-09)_ — rationale only       |
+| Critique             | web → api → n8n → ollama _(EPIC-14 post-MVP)_ — rationale only       |
 
 Internal URLs use Docker service names (`http://api:4000`, not `localhost`) inside the compose network.
 

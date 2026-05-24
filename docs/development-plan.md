@@ -2,6 +2,18 @@
 
 > **EPIC-00.7** · Target DX and roadmap · Last updated: 2026-05-24
 
+## MVP alignment summary
+
+**Nearest MVP:** ModuBot AI MVP is a simple modular robot in a 2D world that learns to reach a user-selected target point. The system runs multiple training attempts, updates validated per-module instructions, visualizes trajectories on a 2D map, and exposes why each instruction patch was applied.
+
+**Done (EPIC-00–08):** monorepo, domain, sim, DSL, compiler, API, heuristic training loop (Level A), module-aware migration, optional local AI controller (Level B).
+
+**MVP path (EPIC-09–13):** 2D world + target mission → 2D map training UI → instruction runtime & attempt history → observation hooks → demo polish.
+
+**Post-MVP (EPIC-14+):** Ollama / n8n engineering critic — not required for the visual learning MVP.
+
+Heuristic remains default; `local_ai` stays opt-in. Web → API only. AI output = bounded instruction patches, never raw executable scripts.
+
 ## Status
 
 **EPIC-00 is documentation and baseline only.** No application code, monorepo, or runnable services exist yet. **Implementation begins in EPIC-01.**
@@ -30,7 +42,7 @@ pnpm docker:smoke
 docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d controller
 pnpm docker:smoke:ai-lab
 
-# Full ai-lab profile (controller + n8n + Postgres + Ollama — EPIC-09)
+# Full ai-lab profile (controller + n8n + Postgres + Ollama — post-MVP EPIC-14)
 docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d
 docker exec modubot-ollama ollama pull qwen3-coder-next
 ```
@@ -58,7 +70,7 @@ modubot-ai/
 │   ├── sim/                 # Deterministic 2D simulation core
 │   ├── training/            # Scoring, optimizer, patch apply, version history
 │   └── shared/              # Utilities, constants, test helpers
-│   # instruction runtime: EPIC-07 partial in training; formal layer EPIC-11+
+│   # instruction runtime: EPIC-07 partial in training; formal layer EPIC-11
 ├── docs/                    # Architecture and product docs (EPIC-00)
 ├── examples/                # Reference JSON fixtures
 ├── infra/
@@ -90,9 +102,9 @@ modubot-ai/
 | Validation    | Zod                                            | EPIC-02              |
 | Simulation    | Custom 2D integrator _(Rapier optional later)_ | EPIC-03              |
 | Rendering     | Canvas or PixiJS                               | EPIC-10              |
-| LLM local     | Ollama (`qwen3-coder-next` / `qwen3`)          | EPIC-09              |
+| LLM local     | Ollama (`qwen3-coder-next` / `qwen3`)          | EPIC-14 _(post-MVP)_ |
 | RL controller | PyTorch, Stable-Baselines3 / TorchRL           | EPIC-08              |
-| Workflows     | n8n                                            | EPIC-09 _(optional)_ |
+| Workflows     | n8n                                            | EPIC-14 _(optional)_ |
 | CI            | GitHub Actions                                 | EPIC-01              |
 
 ## Epic Roadmap
@@ -179,9 +191,11 @@ Migration epic between EPIC-07 and EPIC-08. **Did not rewrite EPIC-07.** Added c
 
 **Regression contract preserved:** `POST /mission/run`, `POST /training/run`, duration-only heuristic, 2 runs, `durationMs` 14 000 → 49 427, best actual ≈ 9.999 m.
 
-### EPIC-08 — Local AI Controller _(Level B)_
+### EPIC-08 — Self-Learning Core Finalization _(Level B — Local AI Controller)_
 
 **Status:** DONE — [reports/EPIC-08.md](./reports/EPIC-08.md)
+
+Goal delivered: local/self-learning training loop where each attempt produces instruction patches, patch reasons, telemetry, and trajectory-ready simulation output. Heuristic default; `local_ai` opt-in.
 
 | Stream | Focus                                                                                                                                                    |
 | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -201,32 +215,44 @@ Migration epic between EPIC-07 and EPIC-08. **Did not rewrite EPIC-07.** Added c
 - Docker: default **web + api**; controller in `--profile ai-lab`
 - CI: TypeScript gates only — controller not required
 
-### EPIC-09 — Ollama Engineering Critic _(Level C — LLM layer)_
+### EPIC-09 — 2D World & Target Mission Model
 
-- n8n + Ollama integration for mission parsing assist
-- Failed-run diagnosis and constrained patch rationale
-- Models: `qwen3-coder-next` (preferred) or `qwen3`
-- `LLM_PROVIDER=ollama` / `n8n`; mock/rule-based path remains default
+- Move from drive-distance line to 2D target-point missions
+- Add `World2D`, `Pose2D`, `TargetPoint`, `reach_point_2d` mission intent
+- Trajectory output, `finalPose`, `distanceToTarget`, target-tolerance scoring
+- Preserve EPIC-07 regression contract for `drive_distance` until migrated
 
-### EPIC-10 — Frontend Simulation UI
+### EPIC-10 — 2D Map Training UI
 
-- ModuBot Training Lab layout per [ui-wireframe.md](./ui-wireframe.md)
-- Viewport replay
-- State machine implementation
+- User selects/sees robot assembly, places target point, launches training
+- Multiple attempts on one 2D map per [ui-wireframe.md](./ui-wireframe.md)
+- Selected attempt = thick solid line; other attempts = dashed lines; best known = marked
+- Click attempt → details panel (result, instructions, patch reason, telemetry)
 
-### EPIC-11 — Instruction Runtime, Telemetry, Run History
+### EPIC-11 — Instruction Runtime & Attempt History
 
-- **Instruction Runtime** (formal layer): current plan version, patch merge, lifecycle states (`draft` → `best_known`)
-- Run history persistence (in-memory or DB); version provenance (patch, run, validation, simulation)
-- Instruction / script diff panel
-- Telemetry charts _(minimal)_
-- Observation hooks for future closed-loop (schema + API extension points)
+- Formalize instruction versions, attempt history, `best_known`, patch provenance
+- Validation status, simulation result, telemetry summary per attempt
+- In-memory first; persistent DB optional / post-MVP
+- Observations placeholder field (empty until EPIC-12)
 
-### EPIC-12 — Demo Polish & GitHub Packaging
+### EPIC-12 — Observation Hooks
+
+- Schema / API / UI extension point for future sensor observations
+- No real sensors or cameras — attempt details show Observations as empty/future-ready unless provided
+
+### EPIC-13 — MVP Demo Polish & GitHub Packaging
 
 - README, demo GIF, example session export
-- Portfolio narrative
-- Optional demo report via n8n
+- Architecture diagram, portfolio narrative
+- Final MVP completion report
+
+### EPIC-14 — Local LLM Engineering Critic _(post-MVP)_
+
+- n8n + Ollama integration for mission parsing assist and failure diagnosis
+- Models: `qwen3-coder-next` (preferred) or `qwen3`
+- `LLM_PROVIDER=ollama` / `n8n`; mock/rule-based path remains default
+- **Not required** for the visual 2D map learning MVP
 
 ## Definition of Done — EPIC-00
 

@@ -203,7 +203,7 @@ docker compose -f infra/docker-compose.local.yml --profile ai-lab config --servi
 
 ## Explicitly not implemented
 
-- Ollama / LLM engineering critic (EPIC-09)
+- Ollama / LLM engineering critic (moved to **post-MVP EPIC-14**)
 - n8n workflow integration for training path
 - PPO / Gymnasium / full RL framework
 - GPU-only training or GPU in Docker
@@ -252,29 +252,32 @@ Frozen anchor (unchanged):
 
 ---
 
-## Handoff — EPIC-09 Local LLM Engineering Critic (Ollama)
+## Handoff — EPIC-09 2D World & Target Mission Model
 
-**Next epic:** integrate Ollama as an **engineering reasoning layer** — not a patch executor.
+**Next epic:** move from drive-distance line to **2D target-point missions** with trajectory-ready simulation output.
 
-| EPIC-09 should                                                | Must not                             |
-| ------------------------------------------------------------- | ------------------------------------ |
-| Explain failed runs and patch rationale in human language     | Execute robot commands               |
-| Assist mission parsing (optional path alongside rules)        | Bypass DSL validation                |
-| Use `LLM_PROVIDER=ollama` / n8n webhooks when profile enabled | Replace simulation proof             |
-| Complement heuristic + local_ai evidence in UI                | Replace trainable controller weights |
+| EPIC-09 should | Must not |
+| -------------- | -------- |
+| Add `World2D`, `Pose2D`, `TargetPoint`, `reach_point_2d` mission intent | Break EPIC-07 `drive_distance` regression contract |
+| Emit `AttemptTrajectory`, `finalPose`, `distanceToTarget` from simulation | Require Ollama or n8n |
+| Score attempts by target tolerance | Replace heuristic default or ModuleScript format |
+| Prepare trajectory data for EPIC-10 map UI | Implement full map UI (EPIC-10) |
 
 EPIC-08 deliverables EPIC-09 can rely on:
 
-- `POST /training/run` with strategy metadata and `localAi` evidence fields
-- `packages/training/src/experience/` reward summaries for critic context
-- `ai-lab` Docker profile pattern (add Ollama alongside controller)
-- Safety gates: validator + simulation remain mandatory
+- `POST /training/run` with strategy metadata, patch reasons, and telemetry summaries
+- `packages/training/src/experience/` reward summaries
+- Instruction patch pipeline: heuristic default, `local_ai` opt-in
+- EPIC-07 anchor tests — preserve frozen regression
+
+**Roadmap note:** Ollama / n8n **Engineering Critic** moved to **post-MVP EPIC-14** — not on the critical path to the visual 2D map learning demo.
 
 Suggested starting points:
 
-- Wire `LLM_PROVIDER=ollama` in API for failure diagnosis endpoint or training run annotations
-- n8n workflow for mission parse assist (existing skeleton in `infra/n8n/workflows/`)
-- Web panel: "Engineering critic" read-only explanation fed by API (never direct Ollama from browser)
+- Extend `@modubot/domain` with World2D / TargetPoint schemas
+- Add `reach_point_2d` compiler path alongside existing `drive_distance`
+- Extend `SimulationResult` with trajectory and `distanceToTarget`
+- Keep rule-based parser default; no LLM dependency
 
 ---
 

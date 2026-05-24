@@ -1,295 +1,200 @@
 # ModuBot AI — UI Wireframe & State Model
 
-> **EPIC-00.5 / EPIC-00.6** · Training Lab screen · Last updated: 2026-05-23
+> **EPIC-00.5 / EPIC-00.6** · Training Lab screen · Last updated: 2026-05-24
 
 ## Screen: ModuBot Training Lab
 
-The first screen is a single-page lab interface for parse → compile → simulate → (future) train. It intentionally avoids game-like complexity: no map editor, no robot builder, no 3D viewport.
+The main MVP screen is a **2D map training lab**: user views a simple robot assembly, places a target point, launches mission/training, and inspects multiple attempt trajectories with per-attempt details. No robot constructor, no 3D viewport, no map editor with obstacles.
 
 ## Text Wireframe
 
 ```
-┌──────────────────────────────────────────────────────────────┐
-│ Header: ModuBot AI / Training Lab                            │
-├───────────────────────┬──────────────────────────────────────┤
-│ Mission Panel          │ Simulation Viewport                  │
-│ - command input        │ - track line                         │
-│ - parse button         │ - car marker                         │
-│ - compile button       │ - target marker: 10m                 │
-│ - run button           │ - replay controls                    │
-│ - train button         │                                      │
-├───────────────────────┼──────────────────────────────────────┤
-│ Parsed Intent Panel    │ Script Panel                         │
-│ - type                 │ - left_motor.rotate(...)             │
-│ - direction            │ - right_motor.rotate(...)            │
-│ - distance             │                                      │
-│ - tolerance            │                                      │
-├───────────────────────┴──────────────────────────────────────┤
-│ Telemetry / Run History                                       │
-│ Run | Status | Score | Actual distance | Error | Duration     │
-└──────────────────────────────────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────────┐
+│ Header: ModuBot AI / Training Lab          [Strategy: heuristic ▼] [Reset] │
+├──────────────────┬───────────────────────────────────────────┬───────────────┤
+│ Robot Assembly   │           2D Map Viewport                   │ Attempt       │
+│ Summary          │                                           │ Details       │
+│                  │    ○ start pose                           │               │
+│ simple_car_v1    │         ╭─── ★ best known (dashed/thick)  │ Attempt #2 ★  │
+│ left_motor       │    ────╯                                 │ Status: success│
+│ right_motor      │              ✕ target point               │ Score: 0.92   │
+│ battery          │         ═════ selected (thick solid)      │ Dist to tgt:  │
+│                  │         - - - other attempts (dashed)     │   0.08 m      │
+│                  │                                           │               │
+│                  │  [Click map to set target]                │ Instructions  │
+│                  │                                           │ left_motor …  │
+│                  │                                           │ right_motor … │
+│                  │                                           │               │
+│                  │                                           │ Patch reason  │
+│                  │                                           │ duration scale│
+│                  │                                           │               │
+│                  │                                           │ Telemetry     │
+│                  │                                           │ duration, …   │
+│                  │                                           │               │
+│                  │                                           │ Observations  │
+│                  │                                           │ (empty — EPIC-12)│
+├──────────────────┴───────────────────────────────────────────┴───────────────┤
+│ Attempt list: #0 failed │ #1 failed │ #2 ★ best │ #3 …     [Run] [Train]     │
+└──────────────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Layout Regions
 
-| Region                  | Position          | Role                            |
-| ----------------------- | ----------------- | ------------------------------- |
-| Header                  | Top full width    | Branding, session title         |
-| Mission Panel           | Top-left          | User input and pipeline actions |
-| Simulation Viewport     | Top-right         | Visual replay                   |
-| Parsed Intent Panel     | Bottom-left       | Structured mission display      |
-| Script Panel            | Bottom-right      | Compiled motor script           |
-| Telemetry / Run History | Bottom full width | Metrics table + run selection   |
+| Region | Position | Role |
+| ------ | -------- | ---- |
+| Header | Top full width | Branding, strategy selector (heuristic / local_ai), reset session |
+| Robot Assembly Summary | Left column | Fixed robot view — modules, ids, capabilities summary |
+| 2D Map Viewport | Center (primary) | Start pose, target point, attempt trajectories |
+| Attempt Details | Right panel | Selected attempt: result, instructions, patch reason, telemetry, observations |
+| Attempt list + controls | Bottom strip | All attempts in session; run mission / run training buttons |
+
+---
+
+## Map Elements
+
+| Element | Visual | Interaction |
+| ------- | ------ | ----------- |
+| **Start pose** | Circle or robot glyph at initial `Pose2D` | Read-only in MVP (fixed or session default) |
+| **Target point** | Crosshair / flag at user-selected coordinates | Click map to place; drag optional |
+| **Selected attempt trajectory** | **Thick solid line** | Click attempt in list or click line |
+| **Other attempt trajectories** | **Dashed lines** | Click to select |
+| **Best known attempt** | ★ marker + highlight in list | Auto-marked after training; click for details |
+| **World bounds** | Subtle grid or border | Pan/zoom optional; fixed bounds in MVP |
+
+Trajectory colors may differ per attempt; selection emphasis is line weight (thick vs dashed), not color alone.
 
 ---
 
 ## UI Panels
 
-### MissionPanel
+### RobotAssemblyPanel
 
-**Purpose:** Allows the user to enter a mission command and drive the pipeline.
+**Purpose:** Show the fixed/simple robot assembly — not a constructor.
 
 **Contents:**
 
-- Text input (placeholder: `"Drive 10 meters"`)
-- **Parse** — calls API parser → fills Parsed Intent Panel
-- **Compile** — generates `ModuleScript` → fills Script Panel
-- **Run** — executes single simulation
-- **Train** — _(future-facing)_ starts multi-run optimizer session
-
-**Initial example command:** `"Drive 10 meters"`
+- Robot id and display name (`simple_car_v1`)
+- Module list: `left_motor`, `right_motor`, `battery`
+- Brief capability summary (ROTATE, energy)
+- No add/remove modules in MVP
 
 ---
 
-### ParsedIntentPanel
+### MapViewport _(center)_
 
-**Purpose:** Shows structured `MissionIntent` after successful parsing.
+**Purpose:** Primary interaction surface for target placement and trajectory visualization.
 
-**Fields displayed:**
+**Contents:**
 
-- `type` — e.g. `drive_distance`
-- `direction` — `forward` | `backward`
-- `distance` — meters
-- `tolerance` — meters
+- `World2D` bounds rendered top-down
+- Start pose marker
+- Target point marker (user-placed)
+- All attempt trajectories from training session
+- Legend: thick = selected, dashed = others, ★ = best known
 
-Empty until parse succeeds.
+**Interactions:**
 
----
-
-### ScriptPanel
-
-**Purpose:** Shows generated per-module motor script in human-readable form.
-
-**Example display:**
-
-```
-left_motor.rotate(speed=0.7, durationMs=14000)
-right_motor.rotate(speed=0.7, durationMs=14000)
-```
-
-Optional: raw JSON toggle for debugging.
+- Click empty map area → set target point (when in target-placement mode)
+- Click trajectory or attempt row → select attempt → update details panel
+- Optional: scrub replay along selected trajectory timeline
 
 ---
 
-### SimulationViewport
+### AttemptDetailsPanel _(right)_
 
-**Purpose:** Simple visual replay of car movement on a horizontal track.
+**Purpose:** Full context for the **selected attempt**.
 
-**Elements:**
+**Sections:**
 
-- Horizontal track line (X axis, 0 → 12 m visible)
-- Car marker (rectangle) at current replay position
-- Target marker at 10 m (vertical line or flag)
-- Replay controls: play, pause, scrub timeline
-- Live mode during `SimulationRunning`
+| Section | Content |
+| ------- | ------- |
+| **Result** | `missionStatus`, score, distance to target, error |
+| **Instructions per module** | Human-readable `ModuleScript` commands |
+| **Patch reason** | `PatchProvenance.rationale` — why patch was applied |
+| **Telemetry summary** | Duration, final pose, distance travelled, battery used |
+| **Observations** | Placeholder — "No observations (future sensors)" unless EPIC-12 provides data |
 
-No obstacles, terrain, or camera controls.
-
----
-
-### TelemetryPanel
-
-**Purpose:** Shows metrics for the **selected run**.
-
-**Metrics:**
-
-- Final position `(x, y)`
-- Final velocity
-- Distance travelled
-- Battery remaining / used
-- Duration
-- Error vs target
-
-Can be embedded in Run History row expansion or a side detail strip.
+Empty until an attempt is selected.
 
 ---
 
-### RunHistoryPanel
+### AttemptListPanel _(bottom)_
 
-**Purpose:** Lists all simulation and training runs in the session.
+**Purpose:** Session-wide attempt index and quick selection.
 
-**Columns:**
+**Columns:** `#` | Status | Score | Distance to target | ★ best known
 
-| Run | Status | Score | Actual distance | Error | Duration |
+- Click row → select attempt → thick line on map + populate details panel
+- Best known row marked with ★
 
-- Click row → load telemetry + replay in viewport
-- Highlight best run after training completes
+Terminology: **attempt** = one visual run on map; **training session** = full multi-attempt run.
 
 ---
 
-### ScriptDiffPanel _(future-facing)_
+### ControlsBar
 
-**Purpose:** Shows how the optimizer changed the script between runs.
+**Purpose:** Launch pipeline actions.
 
-**Example:**
+| Control | Action |
+| ------- | ------ |
+| **Set target point** | Enable map click mode for target placement |
+| **Run mission** | Single simulation with current target (no patching loop) |
+| **Run training** | Multi-attempt training session (`POST /training/run`) |
+| **Strategy** | `heuristic` (default) or `local_ai` if controller available |
+| **Reset session** | Clear attempts, trajectories, selection |
 
-```
-Run 0 → Run 1
-  left_motor.speed:  0.7 → 0.72
-  durationMs:        14000 → 13800
-```
+---
 
-Visible during/after `TrainingRunning` and `TrainingCompleted`. Can live as a tab on Script Panel in MVP UI phase.
+## Legacy Panels _(EPIC-06 — interim until EPIC-10)_
+
+Current `MissionRuntimeLab` uses horizontal track replay and text command input for `drive_distance`. EPIC-10 replaces the center viewport with 2D map and migrates controls above. Until then:
+
+- Mission text input + parse/compile/run/train remain for regression
+- Run history table maps to future Attempt list
+- Script diff panel maps to Patch reason + Instructions in Attempt details
 
 ---
 
 ## UI State Model
 
-The Training Lab UI is driven by an explicit state machine. Buttons and panels enable/disable based on current state.
-
-### State Diagram
-
 ```
-                    parse
-         Idle ──────────────▶ MissionParsed
-          ▲                        │
-          │                        │ compile
-          │                        ▼
-          │                  ScriptGenerated
-          │                        │
-          │                        │ run
-          │                        ▼
-          │                 SimulationRunning
-          │                        │
-          │                        ▼
-          │               SimulationCompleted
-          │                        │
-          │                        │ train (future)
-          │                        ▼
-          │                  TrainingRunning
-          │                        │
-          │                        ▼
-          │                 TrainingCompleted
-          │
-          └──────── Error ◀──────┘ (from any stage)
+Idle
+  │ set target / enter mission
+  ▼
+TargetSet
+  │ run mission OR run training
+  ▼
+TrainingRunning ──▶ AttemptCompleted (per attempt, updates map)
+  │
+  ▼
+TrainingCompleted (best_known marked, all trajectories visible)
+  │
+  └── select attempt ──▶ AttemptSelected (thick line + details panel)
 ```
 
----
-
-### Idle
-
-| Aspect             | Detail                                                                                   |
-| ------------------ | ---------------------------------------------------------------------------------------- |
-| **Description**    | No mission has been parsed yet                                                           |
-| **Visible panels** | Mission Panel (active), empty Parsed Intent, empty Script, empty viewport, empty history |
-| **User actions**   | Enter command, click **Parse**                                                           |
-| **Disabled**       | Compile, Run, Train                                                                      |
-
----
-
-### MissionParsed
-
-| Aspect             | Detail                                       |
-| ------------------ | -------------------------------------------- |
-| **Description**    | `MissionIntent` is available and displayed   |
-| **Visible panels** | Parsed Intent Panel populated                |
-| **User actions**   | Edit command and re-parse, click **Compile** |
-| **Disabled**       | Run, Train                                   |
-
----
-
-### ScriptGenerated
-
-| Aspect             | Detail                                                   |
-| ------------------ | -------------------------------------------------------- |
-| **Description**    | `ModuleScript` is available                              |
-| **Visible panels** | Script Panel populated                                   |
-| **User actions**   | Re-compile, click **Run**                                |
-| **Disabled**       | Train until at least one run exists _(optional UX rule)_ |
-
----
-
-### SimulationRunning
-
-| Aspect             | Detail                                 |
-| ------------------ | -------------------------------------- |
-| **Description**    | Simulation is executing                |
-| **Visible panels** | Viewport animates car; controls locked |
-| **User actions**   | None (or cancel if implemented later)  |
-| **Disabled**       | Parse, Compile, Run, Train             |
-
----
-
-### SimulationCompleted
-
-| Aspect             | Detail                                                 |
-| ------------------ | ------------------------------------------------------ |
-| **Description**    | `SimulationResult` available                           |
-| **Visible panels** | Viewport replay, telemetry, new history row            |
-| **User actions**   | Scrub replay, select run, **Train** _(future)_, re-run |
-| **Disabled**       | None (full pipeline available)                         |
-
----
-
-### TrainingRunning _(future-facing MVP feature)_
-
-| Aspect             | Detail                                                               |
-| ------------------ | -------------------------------------------------------------------- |
-| **Description**    | Multiple simulation runs executing sequentially or batched           |
-| **Visible panels** | Run history updates after each run; optional ScriptDiff live updates |
-| **User actions**   | Cancel training _(optional)_                                         |
-| **Disabled**       | Parse, Compile, Run, Train                                           |
-
----
-
-### TrainingCompleted _(future-facing MVP feature)_
-
-| Aspect             | Detail                                                        |
-| ------------------ | ------------------------------------------------------------- |
-| **Description**    | Best run selected from session                                |
-| **Visible panels** | Best script highlighted, best score shown, ScriptDiff summary |
-| **User actions**   | Apply best script, export report, start new session           |
-| **Disabled**       | None                                                          |
-
----
-
-### Error
-
-| Aspect             | Detail                                                                          |
-| ------------------ | ------------------------------------------------------------------------------- |
-| **Description**    | Parsing, validation, API, or simulation error                                   |
-| **Visible panels** | Error banner or toast with readable message; failed panel may show partial data |
-| **User actions**   | Dismiss error, fix input, retry failed step                                     |
-| **Disabled**       | Depends on error stage; pipeline resets to last valid state                     |
-
-**Error sources:**
-
-- Parser could not extract intent
-- Static validation failed (speed, duration, unknown module)
-- API unreachable
-- Simulation internal error
+| State | Description | Disabled |
+| ----- | ----------- | -------- |
+| **Idle** | No target or no session | Train until target set |
+| **TargetSet** | Target on map, ready to run | — |
+| **TrainingRunning** | Attempts executing sequentially | Parse, new training |
+| **TrainingCompleted** | All attempts done; best_known selected | — |
+| **AttemptSelected** | One attempt highlighted on map | — |
+| **Error** | API/validation/sim failure | Depends on stage |
 
 ---
 
 ## Interaction Principles
 
-1. **Progressive disclosure** — panels fill as pipeline stages complete
-2. **No silent failures** — every error surfaces in UI with `code` + message
-3. **Replay-first** — viewport is for understanding, not manual driving
-4. **Training is optional** — single-run demo works without optimizer
+1. **Map-first** — target point and trajectories are the primary demo surface
+2. **Attempt-centric** — click any attempt for full provenance (instructions, patch reason, telemetry)
+3. **Best known visible** — always marked after training completes
+4. **Heuristic default** — strategy selector defaults to heuristic; local_ai opt-in
+5. **Web → API only** — no direct controller or Ollama calls from browser
+6. **Observations honest** — show empty placeholder, not fake sensor data
 
 ## Related Documents
 
-- [architecture.md](./architecture.md)
-- [mvp-scope.md](./mvp-scope.md)
-- [development-plan.md](./development-plan.md) — EPIC-10 Frontend
+- [architecture.md](./architecture.md) — nearest MVP pipeline
+- [mvp-scope.md](./mvp-scope.md) — in/out of scope
+- [domain-model.md](./domain-model.md) — World2D, TrainingAttempt, AttemptTrajectory
+- [development-plan.md](./development-plan.md) — EPIC-10 2D Map Training UI

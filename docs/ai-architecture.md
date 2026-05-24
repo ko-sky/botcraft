@@ -7,12 +7,13 @@
 
 ModuBot AI is a system of **updatable instructions for a modular robot** — not a two-motor duration tuner. The two-motor car is the first implemented case; AI architecture must generalize to future modules (camera, sensors, manipulator, etc.).
 
-ModuBot uses a **local two-layer AI architecture** — not a single “magic neural network.”
+ModuBot uses a **local AI architecture** with three maturity levels — not a single “magic neural network.” The **MVP path** (EPIC-09–13) delivers visual learning via simulation attempts and validated patches; the LLM layer is **post-MVP**.
 
-| Layer                    | Technology                                              | Role                                                                            |
-| ------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| **Engineering LLM**      | Ollama (`qwen3-coder-next` or `qwen3`)                  | Parses missions, explains failures, proposes constrained patch rationale        |
-| **Trainable controller** | Python + PyTorch (PPO via Stable-Baselines3 or TorchRL) | Proposes **instruction patches** from simulation reward; updates policy weights |
+| Layer                    | Technology                                              | Role                                                                            | Status |
+| ------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------- | ------ |
+| **Heuristic optimizer**  | `@modubot/training` rules                               | Duration patches without weights — **default** strategy                         | **Level A — DONE (EPIC-07)** |
+| **Trainable controller** | Python + PyTorch (PPO via Stable-Baselines3 or TorchRL) | Proposes **instruction patches** from simulation reward; updates policy weights | **Level B — DONE (EPIC-08, optional)** |
+| **Engineering LLM**      | Ollama (`qwen3-coder-next` or `qwen3`)                  | Parses missions, explains failures, patch rationale _(not patch executor)_         | **Level C — post-MVP (EPIC-14)** |
 
 **Canonical principle:**
 
@@ -26,12 +27,13 @@ Robot executes only validated instructions.
 **Final AI output is never raw execution.** It is always a validated **instruction** — today `ModuleScript`, evolving toward versioned **Instruction Plan** with patch history. See [architecture.md](./architecture.md) and [domain-model.md](./domain-model.md).
 
 ```
-LLM thinks and explains.
-Controller proposes patches.
+Heuristic/controller propose patches.
 Simulator verifies.
 Validator prevents cheating.
 Result → validated per-module instructions.
 ```
+
+**MVP demonstrates learning through repeated simulation attempts and validated instruction patches — not through chat-like LLM reasoning.**
 
 ## Instruction Patch as Primary AI Output
 
@@ -121,7 +123,9 @@ See [reports/EPIC-02.md](./reports/EPIC-02.md) — _Explicitly not implemented_ 
 
 ---
 
-## Layer 1 — Local LLM (Engineering Assistant)
+## Layer 1 — Local LLM (Engineering Assistant) _(post-MVP EPIC-14)_
+
+> **Not required for the visual 2D map learning MVP.** Rule-based parser (EPIC-05) remains default. This layer adds human-readable rationale and optional NL parsing assist after EPIC-13.
 
 Served through **Ollama** at `http://localhost:11434/api` (`/api/chat`, `/api/generate`).
 
@@ -156,7 +160,7 @@ OLLAMA_MODEL=qwen3-coder-next
 # or: OLLAMA_MODEL=qwen3
 ```
 
-Rule-based parser remains the **default** until EPIC-09. LLM output is always **untrusted** until API Zod validation.
+Rule-based parser remains the **default**. LLM output (when enabled in EPIC-14) is always **untrusted** until API Zod validation.
 
 Details: [local-llm-strategy.md](./local-llm-strategy.md).
 
@@ -215,7 +219,7 @@ EPIC-08 does not require full closed-loop execution. Controller API should accep
 
 ### Step 2 — Parser → `MissionIntent`
 
-Rule-based (EPIC-05) or LLM draft (EPIC-09):
+Rule-based (EPIC-05) or LLM draft _(post-MVP EPIC-14)_:
 
 ```json
 {
@@ -286,16 +290,18 @@ Proves the **instruction patch pipeline**: parse → compile → simulate → pa
 
 **Optional** patch strategy — **does not replace** Level A heuristic.
 
-| Mode | Behavior |
-| ---- | -------- |
-| Default (`trainingStrategy: heuristic` or omitted) | EPIC-07 duration scale via heuristic optimizer |
-| Opt-in (`trainingStrategy: local_ai`) | Controller proposes patch → API validates → DSL → sim → best run by physical result |
+| Mode                                               | Behavior                                                                            |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Default (`trainingStrategy: heuristic` or omitted) | EPIC-07 duration scale via heuristic optimizer                                      |
+| Opt-in (`trainingStrategy: local_ai`)              | Controller proposes patch → API validates → DSL → sim → best run by physical result |
 
 Implementation: `services/controller/` (Python/PyTorch CPU), `POST /training/run` orchestration in `apps/api`, Web strategy selector. Docker: controller in `--profile ai-lab` only.
 
 Boundary: [architecture-local-ai-controller-boundary-epic-08.md](./architecture-local-ai-controller-boundary-epic-08.md). Report: [reports/EPIC-08.md](./reports/EPIC-08.md).
 
-### Level C — LLM + RL together _(EPIC-07 + EPIC-08 + EPIC-09)_
+### Level C — LLM engineering critic _(post-MVP EPIC-14)_
+
+**Not on the MVP critical path.** Complements Level A + B after the visual demo is complete.
 
 | Component  | Role                                             |
 | ---------- | ------------------------------------------------ |
@@ -309,11 +315,13 @@ Boundary: [architecture-local-ai-controller-boundary-epic-08.md](./architecture-
 
 ## Architectural Decision (canonical)
 
-> **ModuBot AI uses a local two-layer AI architecture for updatable modular instructions.**
+> **ModuBot AI learns through validated instruction patches proven by simulation.**
 >
-> A local LLM, served through Ollama, is used as an **engineering reasoning layer**: it parses missions, explains failures, and proposes constrained patch rationale.
+> **Level A (EPIC-07 — DONE):** heuristic optimizer — default, no neural weights.
 >
-> A separate **trainable controller**, implemented as a module-aware PyTorch policy with multiple heads, learns from repeated simulation runs. It proposes **instruction patches** — not direct robot control — based on telemetry, reward, and mission success.
+> **Level B (EPIC-08 — DONE):** optional module-aware PyTorch policy proposes bounded instruction patches from telemetry and reward.
+>
+> **Level C (post-MVP EPIC-14):** local LLM via Ollama as engineering reasoning layer — mission parse assist, failure diagnosis, patch rationale. **Not required for the visual MVP.**
 >
 > The backend validates every patch. Simulation proves outcome. The final artifact is always a **validated instruction** for installed modules only.
 
@@ -325,14 +333,17 @@ Boundary: [architecture-local-ai-controller-boundary-epic-08.md](./architecture-
 | --------- | ---------------------------------- | -------------------------------------------------------------- |
 | EPIC-03   | Simulation Core                    | None — deterministic sim                                       |
 | EPIC-04   | Module Command DSL                 | None — per-module instructions                                 |
-| EPIC-05   | Mission Parser / Initial Compiler  | Rule-based first; LLM later                                    |
+| EPIC-05   | Mission Parser / Initial Compiler  | Rule-based first; LLM post-MVP                                 |
 | EPIC-06   | Simulation Runner API              | None — run script, return telemetry                            |
 | EPIC-07   | Training Loop / Script Optimizer   | **DONE** — Level A duration patches, `/training/run`, best run |
 | EPIC-07.5 | Module-aware migration prep        | **DONE** — terminology, strategies, regression contract        |
-| EPIC-08   | Local AI Controller                | **DONE** — optional `local_ai` strategy; Motor Duration Head |
-| EPIC-09   | Ollama Engineering Critic          | Level C — LLM reasoning layer                                  |
-| EPIC-10+  | UI, telemetry history, demo polish | Presentation and persistence                                   |
-| EPIC-11+  | Instruction Runtime formalization  | Patch merge, diff, lifecycle states, observations              |
+| EPIC-08   | Self-Learning Core Finalization    | **DONE** — optional `local_ai` strategy; Motor Duration Head   |
+| EPIC-09   | 2D World & Target Mission Model    | None — domain + sim extensions for target missions             |
+| EPIC-10   | 2D Map Training UI                 | Presentation — trajectories, attempt selection                 |
+| EPIC-11   | Instruction Runtime & Attempt History | Persistence of versions, provenance, best_known             |
+| EPIC-12   | Observation Hooks                  | Schema/API/UI placeholder — no real sensors                    |
+| EPIC-13   | MVP Demo Polish                    | Packaging, demo GIF, completion report                         |
+| EPIC-14+  | Local LLM Engineering Critic       | Level C — LLM reasoning layer _(post-MVP)_                     |
 
 Neural trainability appears **after** simulation core — not instead of it.
 
@@ -340,17 +351,17 @@ See [development-plan.md](./development-plan.md).
 
 ---
 
-## Service Topology (future)
+## Service Topology
 
 ```
 ┌─────────┐     ┌─────────┐     ┌──────────────┐
-│   web   │────▶│   api   │────▶│  controller  │  Python/PyTorch (EPIC-08)
+│   web   │────▶│   api   │────▶│  controller  │  Python/PyTorch (EPIC-08, optional)
 └─────────┘     └────┬────┘     └──────────────┘
                      │
          ┌───────────┼───────────┐
          ▼           ▼           ▼
       sim/dsl    n8n/ollama   training
-                 (EPIC-09)    (patches + versions)
+              (EPIC-14 post-MVP) (patches + versions)
 ```
 
 The API remains **source of truth** for validation, simulation, and scoring. The controller service proposes patches; the API validates, applies, and versions them. **Heuristic strategy remains default** when AI is disabled.
