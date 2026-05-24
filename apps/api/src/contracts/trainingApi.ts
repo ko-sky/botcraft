@@ -164,8 +164,7 @@ export function buildTrainingImprovementSummary(params: {
       ? initialRun
       : (params.runs.find((run) => run.runId === params.bestRun!.runId) ?? initialRun);
   const errorReductionMeters =
-    initialRun.metrics.absoluteDistanceErrorMeters -
-    bestRecord.metrics.absoluteDistanceErrorMeters;
+    initialRun.metrics.absoluteDistanceErrorMeters - bestRecord.metrics.absoluteDistanceErrorMeters;
   const latestRunErrorDeltaMeters =
     params.runs.length >= 2
       ? computeLatestRunErrorDeltaMeters(
@@ -179,9 +178,7 @@ export function buildTrainingImprovementSummary(params: {
   });
   const improvementHeadline = formatImprovementHeadline({
     errorReductionMeters,
-    ...(latestRunErrorDeltaMeters !== undefined
-      ? { latestRunErrorDeltaMeters }
-      : {}),
+    ...(latestRunErrorDeltaMeters !== undefined ? { latestRunErrorDeltaMeters } : {}),
     ...(params.minImprovementMeters !== undefined
       ? { minImprovementMeters: params.minImprovementMeters }
       : {}),

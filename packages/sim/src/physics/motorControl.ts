@@ -1,5 +1,6 @@
 import type { RobotDefinition } from "@modubot/domain";
 import type { ModuleScript } from "@modubot/dsl";
+import { parseStraightDriveSegments } from "@modubot/dsl";
 
 type MotorModule = Extract<RobotDefinition["modules"][number], { type: "motor" }>;
 
@@ -27,7 +28,45 @@ export type ActiveMotorSpeeds = {
   rightMotorSpeed: number;
 };
 
-/** Returns normalized motor outputs active at `timeMs` (0 after command duration ends). */
+type SegmentTimelineEntry = {
+  startMs: number;
+  endMs: number;
+  speed: number;
+};
+
+function buildSegmentTimeline(script: ModuleScript): SegmentTimelineEntry[] {
+  const segments = parseStraightDriveSegments(script.commands);
+
+  if (segments === null) {
+    throw new Error("Script must include valid sequential left/right straight-drive segments");
+  }
+
+  let cursorMs = 0;
+  return segments.map((segment) => {
+    const entry = {
+      startMs: cursorMs,
+      endMs: cursorMs + segment.durationMs,
+      speed: segment.speed,
+    };
+    cursorMs = entry.endMs;
+    return entry;
+  });
+}
+
+function findActiveSegment(
+  timeline: readonly SegmentTimelineEntry[],
+  timeMs: number,
+): SegmentTimelineEntry | null {
+  for (const segment of timeline) {
+    if (timeMs >= segment.startMs && timeMs < segment.endMs) {
+      return segment;
+    }
+  }
+
+  return null;
+}
+
+/** Returns normalized motor outputs active at `timeMs` for sequential straight-drive segments. */
 export function getActiveMotorSpeeds(
   robot: RobotDefinition,
   script: ModuleScript,
@@ -35,20 +74,16 @@ export function getActiveMotorSpeeds(
 ): ActiveMotorSpeeds {
   const leftMotor = getMotorModule(robot, "left_motor");
   const rightMotor = getMotorModule(robot, "right_motor");
+  const timeline = buildSegmentTimeline(script);
+  const activeSegment = findActiveSegment(timeline, timeMs);
 
-  const leftCommand = script.commands.find((command) => command.moduleId === "left_motor");
-  const rightCommand = script.commands.find((command) => command.moduleId === "right_motor");
-
-  if (!leftCommand || !rightCommand) {
-    throw new Error("Script must include left_motor and right_motor ROTATE commands");
+  if (activeSegment === null) {
+    return { leftMotorSpeed: 0, rightMotorSpeed: 0 };
   }
 
-  const leftActive = timeMs < leftCommand.durationMs;
-  const rightActive = timeMs < rightCommand.durationMs;
-
   return {
-    leftMotorSpeed: leftActive ? clampMotorSpeed(leftCommand.speed, leftMotor.maxSpeed) : 0,
-    rightMotorSpeed: rightActive ? clampMotorSpeed(rightCommand.speed, rightMotor.maxSpeed) : 0,
+    leftMotorSpeed: clampMotorSpeed(activeSegment.speed, leftMotor.maxSpeed),
+    rightMotorSpeed: clampMotorSpeed(activeSegment.speed, rightMotor.maxSpeed),
   };
 }
 

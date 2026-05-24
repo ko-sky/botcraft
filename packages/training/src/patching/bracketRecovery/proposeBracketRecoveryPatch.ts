@@ -2,13 +2,12 @@ import type { RobotDefinition } from "@modubot/domain";
 import { validateModuleScript, type ModuleScript } from "@modubot/dsl";
 
 import { buildModuleScriptPatchResult } from "../buildPatchResult.js";
-import type { TrainingIssue } from "../../schemas/issues.js";
 import type { ModuleScriptPatchResult } from "../../schemas/patch.js";
 import type { TrainingRun } from "../../schemas/run.js";
 import { BRACKET_RECOVERY_PATCH_REASON, BRACKET_RECOVERY_STRATEGY_ID } from "./constants.js";
 import { findDurationBracket, type DurationBracket } from "./findDurationBracket.js";
 import { interpolateDurationForTarget } from "./interpolateDurationForTarget.js";
-import { applyAbsoluteDurationPatchToScript } from "./applyAbsoluteDurationPatch.js";
+import { applyAbsoluteDurationPatchToScript } from "../applyDurationPatch.js";
 import { meanMotorDurationMs } from "./motorPattern.js";
 
 const PATCH_REJECTED_REASON = "Patch rejected: resulting script failed DSL validation.";

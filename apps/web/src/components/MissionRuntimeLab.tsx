@@ -23,6 +23,7 @@ import {
 } from "../lib/training-api";
 import { TRAINING_STRATEGY_OPTIONS, formatTrainingStrategyId } from "../lib/local-ai-formatters";
 import { TrainingResultsPanel } from "./TrainingResultsPanel";
+import { StraightDriveSegmentationPanel } from "./StraightDriveSegmentationPanel";
 
 const DEFAULT_MISSION_TEXT = "drive 10 meters";
 const DEFAULT_MAX_RUNS = 5;
@@ -487,6 +488,7 @@ export function MissionRuntimeLab() {
 
           <section className="panel panel--runtime-script">
             <h2 className="panel__title">Single Run — Generated Script</h2>
+            <StraightDriveSegmentationPanel script={missionData.script} />
             <p className="panel__label">Pretty script</p>
             <pre className="code-block">{missionData.prettyScript}</pre>
             <p className="panel__label">Per-module commands</p>

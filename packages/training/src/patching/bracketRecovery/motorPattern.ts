@@ -1,49 +1,32 @@
 import type { ModuleScript } from "@modubot/dsl";
+import { getStraightDriveTotalDurationMs, parseStraightDriveSegments } from "@modubot/dsl";
 
 import type { TrainingRun } from "../../schemas/run.js";
 
-function motorRotateCommands(script: ModuleScript) {
-  return script.commands.filter((command) => command.op === "ROTATE");
-}
-
-/** True when all motor ROTATE commands share the same speed and durationMs. */
+/** True when commands form valid sequential straight-drive segment pairs. */
 export function hasSymmetricMotorDurationPattern(script: ModuleScript): boolean {
-  const rotates = motorRotateCommands(script);
-  if (rotates.length === 0) {
-    return false;
-  }
-
-  const reference = rotates[0]!;
-  return rotates.every(
-    (command) => command.durationMs === reference.durationMs && command.speed === reference.speed,
-  );
+  return parseStraightDriveSegments(script.commands) !== null;
 }
 
+/** Total sequential movement duration for bracket interpolation and patching. */
 export function meanMotorDurationMs(script: ModuleScript): number {
-  const rotates = motorRotateCommands(script);
-  if (rotates.length === 0) {
-    return 0;
-  }
-
-  return rotates.reduce((sum, command) => sum + command.durationMs, 0) / rotates.length;
+  return getStraightDriveTotalDurationMs(script.commands);
 }
 
 export function scriptsShareMotorPattern(a: ModuleScript, b: ModuleScript): boolean {
-  const rotatesA = motorRotateCommands(a);
-  const rotatesB = motorRotateCommands(b);
+  const segmentsA = parseStraightDriveSegments(a.commands);
+  const segmentsB = parseStraightDriveSegments(b.commands);
 
-  if (rotatesA.length !== rotatesB.length || rotatesA.length === 0) {
+  if (
+    segmentsA === null ||
+    segmentsB === null ||
+    segmentsA.length === 0 ||
+    segmentsB.length === 0
+  ) {
     return false;
   }
 
-  if (!hasSymmetricMotorDurationPattern(a) || !hasSymmetricMotorDurationPattern(b)) {
-    return false;
-  }
-
-  const refA = rotatesA[0]!;
-  const refB = rotatesB[0]!;
-
-  return refA.speed === refB.speed;
+  return segmentsA[0]!.speed === segmentsB[0]!.speed;
 }
 
 export function runsShareMotorPattern(a: TrainingRun, b: TrainingRun): boolean {

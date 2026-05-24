@@ -2,6 +2,10 @@ import type { RobotDefinition, ValidationIssue, ValidationResult } from "@modubo
 
 import { MVP_MODULE_COMMAND_OPS } from "../constants.js";
 import type { ModuleScript } from "../schemas/script.js";
+import {
+  MAX_MOTOR_COMMAND_DURATION_MS,
+  parseStraightDriveSegments,
+} from "../segmentation/straightDriveSegments.js";
 import { MODULE_SCRIPT_VALIDATION_CODES as CODES } from "./issueCodes.js";
 
 function findRobotModule(robot: RobotDefinition, moduleId: string) {
@@ -12,55 +16,11 @@ function isSupportedMvpOp(op: string): boolean {
   return (MVP_MODULE_COMMAND_OPS as readonly string[]).includes(op);
 }
 
-/**
- * Static validation of a parsed {@link ModuleScript} against a {@link RobotDefinition}.
- *
- * Pure and deterministic — does not run simulation, mutate the script, or call external services.
- */
-export function validateModuleScript(
-  script: ModuleScript,
+function validatePerCommandSemantics(
   robot: RobotDefinition,
-): ValidationResult {
-  const issues: ValidationIssue[] = [];
-
-  if (script.robotId !== robot.robotId) {
-    issues.push({
-      code: CODES.SCRIPT_ROBOT_MISMATCH,
-      message: `Script robotId "${script.robotId}" does not match robot "${robot.robotId}".`,
-      path: "robotId",
-    });
-  }
-
-  const leftCommands = script.commands.filter((command) => command.moduleId === "left_motor");
-  const rightCommands = script.commands.filter((command) => command.moduleId === "right_motor");
-
-  if (leftCommands.length === 0) {
-    issues.push({
-      code: CODES.MISSING_LEFT_MOTOR_COMMAND,
-      message: "Module script must include at least one left_motor command.",
-      path: "commands",
-    });
-  }
-
-  if (rightCommands.length === 0) {
-    issues.push({
-      code: CODES.MISSING_RIGHT_MOTOR_COMMAND,
-      message: "Module script must include at least one right_motor command.",
-      path: "commands",
-    });
-  }
-
-  const leftCommand = leftCommands[0];
-  const rightCommand = rightCommands[0];
-
-  if (leftCommand && rightCommand && leftCommand.durationMs !== rightCommand.durationMs) {
-    issues.push({
-      code: CODES.INCOMPATIBLE_MOTOR_DURATIONS,
-      message: `left_motor durationMs (${leftCommand.durationMs}) does not match right_motor durationMs (${rightCommand.durationMs}) for MVP drive-distance scripts.`,
-      path: "commands",
-    });
-  }
-
+  script: ModuleScript,
+  issues: ValidationIssue[],
+): void {
   for (const [index, command] of script.commands.entries()) {
     const pathPrefix = `commands[${index}]`;
     const module = findRobotModule(robot, command.moduleId);
@@ -97,6 +57,12 @@ export function validateModuleScript(
         message: "durationMs must be greater than 0.",
         path: `${pathPrefix}.durationMs`,
       });
+    } else if (command.durationMs > MAX_MOTOR_COMMAND_DURATION_MS) {
+      issues.push({
+        code: CODES.SEGMENT_DURATION_EXCEEDS_MAX,
+        message: `durationMs ${command.durationMs} exceeds max per-command limit ${MAX_MOTOR_COMMAND_DURATION_MS} ms.`,
+        path: `${pathPrefix}.durationMs`,
+      });
     }
 
     if (command.speed < -1 || command.speed > 1) {
@@ -113,6 +79,83 @@ export function validateModuleScript(
       });
     }
   }
+}
+
+function validateStraightDriveSegmentPairs(script: ModuleScript, issues: ValidationIssue[]): void {
+  const leftCount = script.commands.filter((command) => command.moduleId === "left_motor").length;
+  const rightCount = script.commands.filter((command) => command.moduleId === "right_motor").length;
+
+  if (leftCount === 0) {
+    issues.push({
+      code: CODES.MISSING_LEFT_MOTOR_COMMAND,
+      message: "Module script must include at least one left_motor command.",
+      path: "commands",
+    });
+  }
+
+  if (rightCount === 0) {
+    issues.push({
+      code: CODES.MISSING_RIGHT_MOTOR_COMMAND,
+      message: "Module script must include at least one right_motor command.",
+      path: "commands",
+    });
+  }
+
+  if (leftCount !== rightCount) {
+    issues.push({
+      code: CODES.INCOMPATIBLE_MOTOR_SEGMENT_COUNT,
+      message: `left_motor command count (${leftCount}) must match right_motor command count (${rightCount}) for straight-drive scripts.`,
+      path: "commands",
+    });
+  }
+
+  const segments = parseStraightDriveSegments(script.commands);
+  if (segments === null) {
+    if (leftCount > 0 && rightCount > 0) {
+      issues.push({
+        code: CODES.INCOMPATIBLE_MOTOR_DURATIONS,
+        message:
+          "Straight-drive scripts must use sequential left/right segment pairs with matching duration and speed per pair.",
+        path: "commands",
+      });
+    }
+    return;
+  }
+
+  const referenceSpeed = segments[0]?.speed;
+  if (
+    referenceSpeed !== undefined &&
+    segments.some((segment) => segment.speed !== referenceSpeed)
+  ) {
+    issues.push({
+      code: CODES.INCOMPATIBLE_MOTOR_SEGMENT_SPEED,
+      message: "All straight-drive segments must use the same motor speed.",
+      path: "commands",
+    });
+  }
+}
+
+/**
+ * Static validation of a parsed {@link ModuleScript} against a {@link RobotDefinition}.
+ *
+ * Pure and deterministic — does not run simulation, mutate the script, or call external services.
+ */
+export function validateModuleScript(
+  script: ModuleScript,
+  robot: RobotDefinition,
+): ValidationResult {
+  const issues: ValidationIssue[] = [];
+
+  if (script.robotId !== robot.robotId) {
+    issues.push({
+      code: CODES.SCRIPT_ROBOT_MISMATCH,
+      message: `Script robotId "${script.robotId}" does not match robot "${robot.robotId}".`,
+      path: "robotId",
+    });
+  }
+
+  validateStraightDriveSegmentPairs(script, issues);
+  validatePerCommandSemantics(robot, script, issues);
 
   if (issues.length > 0) {
     return { ok: false, issues };

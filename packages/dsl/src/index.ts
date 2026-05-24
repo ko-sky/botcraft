@@ -44,3 +44,4 @@ export {
   prettyPrintModuleCommand,
   prettyPrintModuleScript,
 } from "./formatting/prettyPrintModuleScript.js";
+export * from "./segmentation/index.js";

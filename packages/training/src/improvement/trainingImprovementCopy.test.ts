@@ -50,17 +50,13 @@ describe("trainingImprovementCopy", () => {
         errorReductionMeters: 4.168,
         latestRunErrorDeltaMeters: delta,
       }),
-    ).toBe(
-      "Last patch worsened absolute error by 7.865 m; best known instruction preserved.",
-    );
+    ).toBe("Last patch worsened absolute error by 7.865 m; best known instruction preserved.");
     expect(
       formatNoImprovementStopMessage({
         latestRunErrorDeltaMeters: delta,
         minImprovementMeters: 0.01,
       }),
-    ).toBe(
-      "Last patch worsened absolute error by 7.865 m; best known instruction preserved.",
-    );
+    ).toBe("Last patch worsened absolute error by 7.865 m; best known instruction preserved.");
 
     const worseningMessage = formatLatestPatchWorseningMessage(delta);
     expect(worseningMessage).not.toMatch(/improved by -/);

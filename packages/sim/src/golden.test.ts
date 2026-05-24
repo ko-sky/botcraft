@@ -102,15 +102,17 @@ describe("@modubot/sim golden tests", () => {
     ).toThrow(ModuleScriptValidationError);
   });
 
-  it("maxDurationMs is respected", () => {
+  it("effective max duration accommodates script longer than config cap", () => {
     const script = parseAndValidateModuleScript(
       {
-        scriptId: "long",
+        scriptId: "segmented-long",
         robotId: "simple_car_v1",
         version: "1.0.0",
         commands: [
-          { moduleId: "left_motor", op: "ROTATE", speed: 0.5, durationMs: 60_000 },
-          { moduleId: "right_motor", op: "ROTATE", speed: 0.5, durationMs: 60_000 },
+          { moduleId: "left_motor", op: "ROTATE", speed: 0.5, durationMs: 120_000 },
+          { moduleId: "right_motor", op: "ROTATE", speed: 0.5, durationMs: 120_000 },
+          { moduleId: "left_motor", op: "ROTATE", speed: 0.5, durationMs: 20_000 },
+          { moduleId: "right_motor", op: "ROTATE", speed: 0.5, durationMs: 20_000 },
         ],
       },
       simpleCarV1RobotDefinition,
@@ -124,8 +126,9 @@ describe("@modubot/sim golden tests", () => {
       script,
     });
 
-    expect(output.result.durationMs).toBeLessThanOrEqual(500);
-    expect(output.reason).toMatch(/maxDurationMs/);
+    expect(output.result.durationMs).toBeGreaterThan(500);
+    expect(output.result.durationMs).toBe(140_000);
+    expect(output.reason).not.toMatch(/maxDurationMs/);
   });
 
   it("documents reference script outcome and matches committed golden snapshot", () => {

@@ -1,4 +1,5 @@
 import type { DriveDistanceMissionIntent, TelemetryPoint } from "@modubot/domain";
+import { resolveEffectiveSimulationMaxDurationMs } from "@modubot/dsl";
 
 import type { SimulationExecutionContext } from "../context/simulationContextTypes.js";
 import {
@@ -113,6 +114,10 @@ export function simulateDriveDistance(
   const { config } = context.input;
   const tickMs = config.tickMs;
   const dtSec = tickMs / 1000;
+  const effectiveMaxDurationMs = resolveEffectiveSimulationMaxDurationMs({
+    configMaxDurationMs: config.maxDurationMs,
+    scriptTotalDurationMs: context.maxCommandDurationMs,
+  });
 
   let state = createInitialState(context);
   const telemetryDetails: SimTelemetryDetail[] = [
@@ -127,7 +132,7 @@ export function simulateDriveDistance(
       break;
     }
 
-    if (state.timeMs + tickMs > config.maxDurationMs) {
+    if (state.timeMs + tickMs > effectiveMaxDurationMs) {
       stopReason = "max_duration";
       break;
     }

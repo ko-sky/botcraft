@@ -1,5 +1,11 @@
 import type { DriveDistanceMissionIntent, RobotDefinition } from "@modubot/domain";
-import { DEFAULT_MODULE_SCRIPT_VERSION, type ModuleScript } from "@modubot/dsl";
+import {
+  DEFAULT_MODULE_SCRIPT_VERSION,
+  buildStraightDriveSegmentCommands,
+  splitDurationIntoSegments,
+  summarizeStraightDriveSegmentation,
+  type ModuleScript,
+} from "@modubot/dsl";
 
 import {
   REFERENCE_DRIVE_DISTANCE_METERS,
@@ -19,7 +25,7 @@ function buildScriptId(intent: DriveDistanceMissionIntent): string {
 export const DRIVE_DISTANCE_COMPILE_STRATEGY: CompileStrategy = {
   id: DRIVE_DISTANCE_COMPILE_STRATEGY_ID,
   description:
-    "Emit equal left/right ROTATE commands with shared duration scaled linearly from the EPIC-00 drive-10m baseline.",
+    "Emit equal left/right ROTATE segment pairs scaled linearly from the EPIC-00 drive-10m baseline; long missions are split into valid sequential segments.",
 };
 
 export type DriveDistanceCompileOutput = {
@@ -32,7 +38,7 @@ export type DriveDistanceCompileOutput = {
  * Deterministic naive compiler for drive-distance missions.
  *
  * Scales the EPIC-00 reference duration linearly by requested distance.
- * Does not inspect simulation feedback or tune for success.
+ * When total duration exceeds the per-command cap, emits sequential segment pairs.
  */
 export function compileDriveDistanceMission(
   intent: DriveDistanceMissionIntent,
@@ -40,30 +46,23 @@ export function compileDriveDistanceMission(
 ): DriveDistanceCompileOutput {
   const speed = intent.direction === "forward" ? REFERENCE_MOTOR_SPEED : -REFERENCE_MOTOR_SPEED;
 
-  const durationMs = Math.max(
+  const totalDurationMs = Math.max(
     1,
     Math.round((intent.distanceMeters / REFERENCE_DRIVE_DISTANCE_METERS) * REFERENCE_DURATION_MS),
   );
+  const segmentDurationsMs = splitDurationIntoSegments(totalDurationMs);
 
   const script: ModuleScript = {
     scriptId: buildScriptId(intent),
     robotId: robot.robotId,
     version: DEFAULT_MODULE_SCRIPT_VERSION,
-    commands: [
-      {
-        moduleId: "left_motor",
-        op: "ROTATE",
-        speed,
-        durationMs,
-      },
-      {
-        moduleId: "right_motor",
-        op: "ROTATE",
-        speed,
-        durationMs,
-      },
-    ],
+    commands: buildStraightDriveSegmentCommands({
+      speed,
+      segmentDurationsMs,
+    }),
   };
+
+  const segmentation = summarizeStraightDriveSegmentation(script.commands);
 
   const notes: CompilerNote[] = [
     {
@@ -83,6 +82,13 @@ export function compileDriveDistanceMission(
           : `Backward drive uses negative motor speed ${speed} (forward convention: +speed).`,
     },
   ];
+
+  if (segmentation.segmented) {
+    notes.push({
+      code: "DURATION_SEGMENTED",
+      message: `Long distance split into ${segmentation.segmentCount} movement segments (max ${segmentation.maxSegmentDurationMs} ms per command, total ${segmentation.totalDurationMs} ms).`,
+    });
+  }
 
   return {
     script,

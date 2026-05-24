@@ -1,5 +1,5 @@
 import type { RobotDefinition } from "@modubot/domain";
-import { assertValidModuleScript } from "@modubot/dsl";
+import { assertValidModuleScript, getStraightDriveTotalDurationMs } from "@modubot/dsl";
 
 import type { SimulationExecutionContext, SimulationInput } from "./simulationContextTypes.js";
 
@@ -17,7 +17,7 @@ function getBatteryCapacityWh(robot: RobotDefinition): number {
 }
 
 function getMaxCommandDurationMs(input: SimulationInput): number {
-  return Math.max(...input.script.commands.map((command) => command.durationMs));
+  return getStraightDriveTotalDurationMs(input.script.commands);
 }
 
 /** Builds execution context from domain input. Validates drive-distance mission only. */

@@ -236,6 +236,14 @@ Delivered optional `local_ai` patch strategy alongside EPIC-07 heuristic: contro
 - Heuristic default; `local_ai` opt-in; EPIC-07 regression preserved
 - **Ollama Engineering Critic is not required for MVP self-learning demo** — post-MVP
 
+### EPIC-09.2 — Long Distance Mission Segmentation
+
+**Status:** DONE — [reports/EPIC-09.2.md](./reports/EPIC-09.2.md)
+
+- Split long straight-drive missions into sequential motor segments (max **120 000 ms** per command)
+- Compiler, DSL, simulation, training patching, API acceptance, UI segmentation panel
+- `drive 10 meters` anchor preserved; `drive 100 meters` compiles, simulates, and trains to target
+
 ### EPIC-10 — 2D World & Target Mission Model
 
 - Move from drive-distance line to 2D target-point missions
@@ -302,6 +310,7 @@ Implementation summaries for finished epics:
 - [reports/EPIC-07.5.md](./reports/EPIC-07.5.md) — Module-Aware Migration Prep (Streams A–H)
 - [reports/EPIC-08.md](./reports/EPIC-08.md) — Local AI Controller (Streams A–I)
 - [reports/EPIC-09.md](./reports/EPIC-09.md) — Self-Learning Controller Loop (Streams A–I)
+- [reports/EPIC-09.2.md](./reports/EPIC-09.2.md) — Long Distance Mission Segmentation
 
 ## Related Documents
 

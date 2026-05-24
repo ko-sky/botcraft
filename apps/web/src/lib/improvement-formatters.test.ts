@@ -37,9 +37,7 @@ describe("improvement-formatters", () => {
     expect(formatImprovementSummaryCopy(summary)).toBe(
       "Absolute distance error improved by 2.422 m.",
     );
-    expect(formatStopReason("success", summary)).toBe(
-      "Mission success inside tolerance band",
-    );
+    expect(formatStopReason("success", summary)).toBe("Mission success inside tolerance band");
   });
 
   it("formats zero improvement headline", () => {
@@ -50,9 +48,7 @@ describe("improvement-formatters", () => {
       improvementHeadline: "No further improvement above threshold.",
     });
 
-    expect(formatImprovementSummaryCopy(summary)).toBe(
-      "No further improvement above threshold.",
-    );
+    expect(formatImprovementSummaryCopy(summary)).toBe("No further improvement above threshold.");
     expect(formatStopReasonDetail("no_improvement", summary)).toBeNull();
   });
 
@@ -79,12 +75,8 @@ describe("improvement-formatters", () => {
       improvementHeadline: "No further improvement above threshold.",
     });
 
-    expect(formatImprovementSummaryCopy(summary)).toBe(
-      "No further improvement above threshold.",
-    );
-    expect(formatStopReason("no_improvement", summary)).toBe(
-      "No further improvement possible",
-    );
+    expect(formatImprovementSummaryCopy(summary)).toBe("No further improvement above threshold.");
+    expect(formatStopReason("no_improvement", summary)).toBe("No further improvement possible");
   });
 
   it("formats best known success", () => {
@@ -99,8 +91,6 @@ describe("improvement-formatters", () => {
     expect(formatImprovementSummaryCopy(summary)).toBe(
       "Absolute distance error improved by 7.168 m.",
     );
-    expect(formatStopReason("success", summary)).toBe(
-      "Mission success inside tolerance band",
-    );
+    expect(formatStopReason("success", summary)).toBe("Mission success inside tolerance band");
   });
 });

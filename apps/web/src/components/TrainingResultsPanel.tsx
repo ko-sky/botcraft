@@ -1,9 +1,6 @@
 "use client";
 
-import {
-  formatImprovementSummaryCopy,
-  formatStopReason,
-} from "../lib/improvement-formatters";
+import { formatImprovementSummaryCopy, formatStopReason } from "../lib/improvement-formatters";
 import { formatDurationMs, formatMeters, formatSignedMeters } from "../lib/formatters";
 import {
   buildSelfLearningEvidenceView,
@@ -19,6 +16,7 @@ import {
   resolveRunInstructionUpdateReason,
 } from "../lib/script-diff";
 import type { TrainingPatchStrategyId, TrainingRunSuccessData } from "../lib/training-api";
+import { StraightDriveSegmentationPanel } from "./StraightDriveSegmentationPanel";
 
 type TrainingResultsPanelProps = {
   data: TrainingRunSuccessData;
@@ -387,6 +385,7 @@ export function TrainingResultsPanel({
         <p className="panel__body panel__body--muted">
           Best known instruction after training patches — shown as ModuleScript (best script).
         </p>
+        <StraightDriveSegmentationPanel script={bestScript} title="Best instruction segmentation" />
         <p className="panel__label">Initial instruction (pretty script)</p>
         <pre className="code-block">{data.prettyScript}</pre>
         <p className="panel__label">Best instruction (pretty script)</p>
