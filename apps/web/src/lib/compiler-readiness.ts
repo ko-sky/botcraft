@@ -9,7 +9,7 @@ export const compilerReadiness = {
   parserOutput: "DriveDistanceMissionIntent",
   compilerOutput: "ModuleScript",
   validation: "validateModuleScript()",
-  nextEpic: "EPIC-07 — Training Loop / Script Optimizer",
+  nextEpic: "EPIC-08 — Local AI Controller",
 } as const;
 
 /** Static parse+compile example (read-only). */

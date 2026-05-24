@@ -18,7 +18,7 @@ export const simulationReadiness = {
   engine: "deterministic fixed-step MVP engine",
   input: "reference motor script (drive_10m_initial)",
   output: "SimulationResult + TelemetryPoint[]",
-  nextEpic: "EPIC-07 — Training Loop / Script Optimizer",
+  nextEpic: "EPIC-08 — Local AI Controller",
   package: "@modubot/sim",
 } as const;
 

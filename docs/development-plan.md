@@ -1,6 +1,6 @@
 # ModuBot AI — Development Plan
 
-> **EPIC-00.7** · Target DX and roadmap · Last updated: 2026-05-23
+> **EPIC-00.7** · Target DX and roadmap · Last updated: 2026-05-24
 
 ## Status
 
@@ -51,8 +51,9 @@ modubot-ai/
 │   ├── domain/              # Zod schemas, shared types
 │   ├── dsl/                 # Module command DSL, static validator
 │   ├── sim/                 # Deterministic 2D simulation core
-│   ├── training/            # Scoring, optimizer, training loop
+│   ├── training/            # Scoring, optimizer, patch apply, version history
 │   └── shared/              # Utilities, constants, test helpers
+│   # instruction runtime: EPIC-07 partial in training; formal layer EPIC-11+
 ├── docs/                    # Architecture and product docs (EPIC-00)
 ├── examples/                # Reference JSON fixtures
 ├── infra/
@@ -64,15 +65,15 @@ modubot-ai/
 
 ### Package Responsibilities
 
-| Package    | Responsibility                             |
-| ---------- | ------------------------------------------ |
-| `domain`   | Single source of truth for entity schemas  |
-| `dsl`      | Compile intent → script; validate scripts  |
-| `sim`      | Run scripts; emit telemetry                |
-| `training` | Score runs; optimizer mutations            |
-| `shared`   | Cross-cutting helpers                      |
-| `apps/web` | Training Lab UI                            |
-| `apps/api` | HTTP API; orchestrates packages; calls n8n |
+| Package    | Responsibility                                       |
+| ---------- | ---------------------------------------------------- |
+| `domain`   | Single source of truth for entity schemas            |
+| `dsl`      | Compile intent → script; validate scripts            |
+| `sim`      | Run scripts; emit telemetry                          |
+| `training` | Score runs; instruction patches; run/version history |
+| `shared`   | Cross-cutting helpers                                |
+| `apps/web` | Training Lab UI                                      |
+| `apps/api` | HTTP API; orchestrates packages; calls n8n           |
 
 ## Technology Choices _(planned, not installed in EPIC-00)_
 
@@ -146,16 +147,22 @@ modubot-ai/
 
 ### EPIC-07 — Training Loop / Script Optimizer _(Level A)_
 
-- Heuristic parameter mutation (`speed`, `durationMs`) — **no neural weights**
-- Multi-run session with run history
-- Best-run selection; proves parse → compile → sim → patch loop
+**Status:** DONE — see [reports/EPIC-07.md](./reports/EPIC-07.md)
+
+- `@modubot/training`: contracts, scoring, duration patch engine, `runTrainingLoop()`
+- Product route: `POST /training/run` — parse → compile → multi-run simulate/patch → best script
+- Web Training UI: run history, best run marker, script diff (API-only execution)
+- Docker smoke: `pnpm docker:smoke`; ESLint web import boundaries; ai-lab optional
+- `"drive 10 meters"` → training often reaches **success in 2 runs** (baseline ~2.83 m → ~10 m)
 
 ### EPIC-08 — Local AI Controller _(Level B)_
 
 - Python/PyTorch service (`services/controller/`)
-- Small policy network; PPO via Stable-Baselines3 or TorchRL
-- Learns script parameters from simulation reward; updates weights
-- API orchestrates; static validator always gates patches
+- **Module-aware** controller API: robot modules, capabilities, constraints in input
+- **Multi-head policy**: first head **Motor Duration**; architecture allows future heads (speed, camera, manipulator, …)
+- Output: `InstructionPatch`, not raw script; PPO via Stable-Baselines3 or TorchRL
+- Optional observations in contract (closed-loop ready; open-loop MVP)
+- API orchestrates patch apply; static validator always gates changes
 
 ### EPIC-09 — Ollama Engineering Critic _(Level C — LLM layer)_
 
@@ -170,11 +177,13 @@ modubot-ai/
 - Viewport replay
 - State machine implementation
 
-### EPIC-11 — Telemetry, Run History, Script Diff
+### EPIC-11 — Instruction Runtime, Telemetry, Run History
 
-- Run history persistence (in-memory or DB)
-- Script diff panel
+- **Instruction Runtime** (formal layer): current plan version, patch merge, lifecycle states (`draft` → `best_known`)
+- Run history persistence (in-memory or DB); version provenance (patch, run, validation, simulation)
+- Instruction / script diff panel
 - Telemetry charts _(minimal)_
+- Observation hooks for future closed-loop (schema + API extension points)
 
 ### EPIC-12 — Demo Polish & GitHub Packaging
 
@@ -206,6 +215,7 @@ Implementation summaries for finished epics:
 - [reports/epic-04-module-command-dsl.md](./reports/epic-04-module-command-dsl.md) — Module Command DSL (Streams A–I)
 - [reports/epic-05-parser-compiler.md](./reports/epic-05-parser-compiler.md) — Parser & Compiler (Streams A–I)
 - [reports/EPIC-06.md](./reports/EPIC-06.md) — Simulation Runner API & Runtime Web UI (Streams A–G)
+- [reports/EPIC-07.md](./reports/EPIC-07.md) — Training Loop / Script Optimizer (Streams A–G)
 
 ## Related Documents
 
