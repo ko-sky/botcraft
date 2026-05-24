@@ -63,6 +63,14 @@ export type LocalAiControllerEvidence = {
   checkpointIdAfter: string;
 };
 
+export type LocalAiSafetyGuardEvidence = {
+  applied: true;
+  reason: "unsafe_physical_scale";
+  aiScale: number;
+  expectedScale: number;
+  action: "fallback_to_heuristic" | "rejected" | "clamped";
+};
+
 export type LocalAiActiveCompatibility = {
   enabled: true;
   available: true;
@@ -75,6 +83,7 @@ export type LocalAiActiveCompatibility = {
   trainUpdateStatus: "accepted" | "accepted_stub" | "skipped" | "failed";
   controller?: LocalAiControllerEvidence;
   learning?: LocalAiLearningEvidence;
+  safetyGuard?: LocalAiSafetyGuardEvidence;
 };
 
 export type LocalAiFallbackCompatibility = {
@@ -121,6 +130,9 @@ export type TrainingRunSuccessData = {
     errorReductionMeters: number;
     reachedTarget: boolean;
     runCount: number;
+    latestRunErrorDeltaMeters?: number;
+    bestKnownPreserved: boolean;
+    improvementHeadline: string;
   };
   targetDistanceMeters: number;
   initialActualDistanceMeters: number;
@@ -132,7 +144,12 @@ export type TrainingRunSuccessData = {
   trainingStrategy: {
     id: string;
     description: string;
-    patchSource: "initial_compiler" | "heuristic_optimizer" | "manual_correction" | "ai_controller";
+    patchSource:
+      | "initial_compiler"
+      | "heuristic_optimizer"
+      | "manual_correction"
+      | "ai_controller"
+      | "physical_bracket_recovery";
   };
   instructionView: {
     initialCandidate: {

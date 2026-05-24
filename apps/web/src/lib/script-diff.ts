@@ -18,6 +18,8 @@ export function formatPatchSource(
       return "Heuristic optimizer";
     case "ai_controller":
       return "AI controller";
+    case "physical_bracket_recovery":
+      return "Bracket recovery (physics)";
     case "initial_compiler":
       return "Initial compiler";
     case "manual_correction":
@@ -108,19 +110,4 @@ export function resolveRunInstructionUpdateReason(
   }
 
   return inferRunPatchNote(run, previousRun);
-}
-
-export function formatStopReason(reason: TrainingRunSuccessData["stopReason"]): string {
-  switch (reason) {
-    case "success":
-      return "Mission success inside tolerance band";
-    case "max_runs_reached":
-      return "Maximum training runs reached";
-    case "patch_rejected":
-      return "Instruction patch rejected by DSL validation";
-    case "no_improvement":
-      return "No further improvement possible";
-    case "simulation_error":
-      return "Training stopped due to simulation error";
-  }
 }

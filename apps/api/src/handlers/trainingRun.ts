@@ -12,6 +12,7 @@ import {
   type LocalAiActiveSessionEvidence,
   type LocalAiCompatibility,
   type LocalAiControllerClient,
+  type LocalAiSafetyGuardEvidence,
   type TrainingLoopResult,
 } from "@modubot/training";
 import { ZodError } from "zod";
@@ -80,6 +81,7 @@ async function resolvePatchStrategy(params: {
   env: Env;
   request: ReturnType<typeof parseTrainingRunRequest>;
   requestId: string;
+  safetyGuardEvents?: LocalAiSafetyGuardEvidence[];
 }): Promise<
   | {
       ok: true;
@@ -134,7 +136,15 @@ async function resolvePatchStrategy(params: {
 
   return {
     ok: true,
-    patchStrategy: createLocalAiControllerPatchStrategy({ client }),
+    patchStrategy: createLocalAiControllerPatchStrategy({
+      client,
+      physicalGuard: {
+        fallbackToHeuristic: params.request.fallbackToHeuristic,
+        ...(params.safetyGuardEvents !== undefined
+          ? { safetyGuardEvents: params.safetyGuardEvents }
+          : {}),
+      },
+    }),
     localAi: { enabled: false, available: false, reason: "not_implemented" },
     client,
     usedLocalAi: true,
@@ -145,6 +155,7 @@ async function submitLocalAiTraining(params: {
   client: LocalAiControllerClient;
   sessionId: string;
   loopResult: TrainingLoopResult;
+  safetyGuard?: LocalAiSafetyGuardEvidence;
 }): Promise<LocalAiActiveSessionEvidence> {
   const experiences = buildTrainExperiences(params.sessionId, params.loopResult);
   const metadataBefore = await params.client.getMetadata();
@@ -160,6 +171,7 @@ async function submitLocalAiTraining(params: {
       checkpointIdBefore,
       experiencesSubmitted: 0,
       trainCalled: false,
+      ...(params.safetyGuard !== undefined ? { safetyGuard: params.safetyGuard } : {}),
     });
   }
 
@@ -174,6 +186,7 @@ async function submitLocalAiTraining(params: {
       experiencesSubmitted: experiences.length,
       trainResult,
       trainCalled: true,
+      ...(params.safetyGuard !== undefined ? { safetyGuard: params.safetyGuard } : {}),
     });
   } catch {
     return buildLocalAiActiveSessionEvidence({
@@ -184,6 +197,7 @@ async function submitLocalAiTraining(params: {
       experiencesSubmitted: experiences.length,
       trainCalled: true,
       trainFailed: true,
+      ...(params.safetyGuard !== undefined ? { safetyGuard: params.safetyGuard } : {}),
     });
   }
 }
@@ -237,7 +251,13 @@ export async function executeTrainingRun(
     maxRuns,
   });
 
-  const strategyResolution = await resolvePatchStrategy({ env, request, requestId });
+  const safetyGuardEvents: LocalAiSafetyGuardEvidence[] = [];
+  const strategyResolution = await resolvePatchStrategy({
+    env,
+    request,
+    requestId,
+    safetyGuardEvents,
+  });
 
   if (!strategyResolution.ok) {
     return strategyResolution.response;
@@ -271,10 +291,12 @@ export async function executeTrainingRun(
   });
 
   if (strategyResolution.usedLocalAi && strategyResolution.client !== undefined) {
+    const lastSafetyGuard = safetyGuardEvents.at(-1);
     localAi = await submitLocalAiTraining({
       client: strategyResolution.client,
       sessionId,
       loopResult,
+      ...(lastSafetyGuard !== undefined ? { safetyGuard: lastSafetyGuard } : {}),
     });
   }
 

@@ -7,6 +7,7 @@ export const instructionPatchSourceSchema = z.enum([
   "heuristic_optimizer",
   "manual_correction",
   "ai_controller",
+  "physical_bracket_recovery",
 ]);
 
 export type InstructionPatchSource = z.infer<typeof instructionPatchSourceSchema>;

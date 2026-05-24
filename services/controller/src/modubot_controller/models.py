@@ -261,9 +261,11 @@ class LearningStatusResponse(BaseModel):
 
     policyVersion: int = Field(ge=0)
     updateCount: int = Field(ge=0)
+    trainingSteps: int = Field(ge=0)
     totalExperienceCount: int = Field(ge=0)
     lastRewardMean: float | None = None
     lastLossValue: float | None = None
+    lastAcceptedScale: float | None = Field(default=None, gt=0)
     lastUpdatedAt: str | None = None
     checkpointId: str = Field(min_length=1)
     activePolicyHeadId: PolicyHeadId
@@ -271,6 +273,22 @@ class LearningStatusResponse(BaseModel):
     experienceLogPath: str
     experienceLogEntryCount: int = Field(ge=0)
     lastTrainUpdate: LastTrainUpdateSummary | None = None
+
+
+class LearningResetResponse(BaseModel):
+    """Dev-only policy reset summary (EPIC-09.1 Stream F)."""
+
+    status: Literal["reset"] = "reset"
+    message: str = Field(min_length=1)
+    policyVersion: int = Field(ge=0)
+    checkpointId: str = Field(min_length=1)
+    updateCount: int = Field(ge=0)
+    trainingSteps: int = Field(ge=0)
+    totalExperienceCount: int = Field(ge=0)
+    checkpointArchived: bool
+    archivePath: str | None = None
+    experienceLogPreserved: bool = True
+    experienceLogEntryCount: int = Field(ge=0)
 
 
 class TrainUpdateExperience(BaseModel):

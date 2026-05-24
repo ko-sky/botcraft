@@ -28,6 +28,7 @@ Environment overrides:
 | `MODUBOT_CONTROLLER_PORT`        | `8081`                              | Bind port                                                   |
 | `MODUBOT_POLICY_STATE_DIR`       | `services/controller/.local/policy` | Checkpoint + metadata (gitignored)                          |
 | `MODUBOT_EXPERIENCE_LOG_ENABLED` | `1`                                 | Append train summaries to `experiences/train_updates.jsonl` |
+| `MODUBOT_ENABLE_DEV_RESET`       | _(unset / false)_                   | Enable dev-only `POST /learning/reset` (never in production) |
 
 ## Architecture — Module Instruction Policy
 
@@ -53,10 +54,13 @@ Future heads (speed, camera, …) plug into `ModuleInstructionPolicy.heads` with
 | `GET`  | `/health`          | Liveness + training mode                         |
 | `GET`  | `/metadata`        | Policy state: version, checkpoint, update counts |
 | `GET`  | `/learning/status` | Read-only learning progress + last JSONL entry   |
+| `POST` | `/learning/reset`  | **Dev only** — archive checkpoint, reset to baseline (`MODUBOT_ENABLE_DEV_RESET=true`) |
 | `POST` | `/suggest`         | Context → proposal + `policyVersionUsed`         |
 | `POST` | `/train`           | Experiences → checkpoint lifecycle fields        |
 
 `GET /metadata` returns `policyVersion`, `checkpointId`, `checkpointPath`, `updateCount`, `totalExperienceCount`, `lastUpdatedAt`, `lastRewardMean`, `lastLossValue`, `activePolicyHeadId`, `trainingSteps`, `checkpointLoaded`.
+
+`GET /learning/status` adds `trainingSteps`, `lastAcceptedScale` (from the last applied train update when available), and `lastTrainUpdate` JSONL summary.
 
 Successful train updates append a compact summary to `MODUBOT_POLICY_STATE_DIR/experiences/train_updates.jsonl` (gitignored). Set `MODUBOT_EXPERIENCE_LOG_ENABLED=0` to disable file writes.
 
@@ -98,18 +102,62 @@ Checkpoints saved to `MODUBOT_POLICY_STATE_DIR` (gitignored).
 
 **Train response fields** (EPIC-09): `updateApplied`, `policyVersionBefore`, `policyVersionAfter`, `checkpointIdBefore`, `checkpointIdAfter`, `experienceCount`, `rewardMean`, `lossValue`, `skippedReason`, `weightUpdates`, `parameterDeltaNorm`.
 
-### Reset policy store (dev / tests only)
+### Reset policy state (dev / tests only)
 
-There is **no HTTP reset endpoint**. Tests and local dev use the Python helper to rebind the in-process store (does not delete files on disk):
+Bad learned weights (e.g. policy v41 repeating unsafe scales) can be recovered without losing the append-only experience log.
+
+#### CLI (recommended for local dev)
+
+```bash
+cd services/controller
+source .venv/bin/activate
+
+# Archive active checkpoint under .local/policy/archives/ and reset to v0
+python -m modubot_controller.tools.reset_policy
+
+# Custom state dir + JSON summary
+python -m modubot_controller.tools.reset_policy \
+  --state-dir services/controller/.local/policy \
+  --json
+```
+
+Reset behavior:
+
+- Archives `module_policy.pt` + `metadata.json` to `archives/module_policy_v{N}_{timestamp}.*`
+- Deletes active checkpoint files
+- Resets `policyVersion`, `updateCount`, and `trainingSteps` to baseline
+- **Preserves** `experiences/train_updates.jsonl`
+
+#### HTTP (dev only — hidden when disabled)
+
+```bash
+export MODUBOT_ENABLE_DEV_RESET=true
+curl -s -X POST http://127.0.0.1:8081/learning/reset | python -m json.tool
+```
+
+When `MODUBOT_ENABLE_DEV_RESET` is unset or `false`, `POST /learning/reset` returns **404** (not exposed in production compose).
+
+#### Docker volume wipe (full delete)
+
+From repo root:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab down
+docker volume rm robcraft_controller_policy_data
+# or: docker volume ls | grep controller_policy
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d controller
+```
+
+Volume name in compose: **`controller_policy_data`** (mounted at `/data/policy` inside the controller container).
+
+#### Python helper (in-process tests)
 
 ```python
 from modubot_controller.policy.store import reset_policy_store
 from pathlib import Path
 
-reset_policy_store(Path("services/controller/.local/policy"))  # fresh store for that dir
+reset_policy_store(Path("services/controller/.local/policy"), wipe_disk=True, archive=True)
 ```
-
-To wipe checkpoints manually, remove files under `MODUBOT_POLICY_STATE_DIR` (or the Docker volume `controller_policy_data`).
 
 ## Docker (optional ai-lab profile)
 

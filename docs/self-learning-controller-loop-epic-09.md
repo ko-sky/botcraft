@@ -76,6 +76,19 @@ Must remain unchanged when heuristic is default:
 
 Self-learning evidence applies **only** when `trainingStrategy: local_ai` is explicitly selected.
 
+### EPIC-09.1 — physical outcome vs learning evidence
+
+EPIC-09 acceptance proves **checkpoint reuse across sessions**. EPIC-09.1 adds **functional acceptance** for the baseline `drive 10 meters` mission:
+
+| Evidence type | Proves | Visible as |
+| ------------- | ------ | ---------- |
+| Learning | Controller trained and checkpoint advanced | `localAi.learning`, `localAi.controller` |
+| Physical outcome | Best known instruction reached tolerance | `bestRun.missionStatus`, `improvementSummary.reachedTarget`, `stopReason` |
+
+Do not treat `policyVersion` increment or `updateApplied: true` as mission success. Recovery paths (`fallbackToHeuristic`, `physical_bracket_recovery`, heuristic optimizer) must be visible when they rescue a failed AI patch.
+
+Tests: `apps/api/src/regression/epic091FunctionalAcceptance.test.ts`.
+
 ## Acceptance flow (target — later streams)
 
 ```

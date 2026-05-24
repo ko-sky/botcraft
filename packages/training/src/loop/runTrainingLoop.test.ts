@@ -69,7 +69,43 @@ describe("@modubot/training runTrainingLoop", () => {
     });
 
     expect(result.stopReason).toBe("no_improvement");
+    expect(result.stopMessage).toBe("No further improvement above threshold.");
     expect(result.session.runs).toHaveLength(2);
+  });
+
+  it("reports worsening stop message when the latest patch regresses error", async () => {
+    let callIndex = 0;
+
+    const result = await runTrainingLoop({
+      initialScript: drive10mBaselineScript,
+      robot: simpleCarV1RobotDefinition,
+      intent: drive10mMissionIntent,
+      config: buildConfig(5),
+      runSimulation: () => {
+        callIndex += 1;
+
+        if (callIndex === 1) {
+          return { result: createBaselineUndershootResult() };
+        }
+
+        if (callIndex === 2) {
+          return {
+            result: createFailedUndershootResult({ actualDistanceMeters: 7.578 }),
+          };
+        }
+
+        return {
+          result: createFailedUndershootResult({ actualDistanceMeters: 0.713 }),
+        };
+      },
+    });
+
+    expect(result.stopReason).toBe("no_improvement");
+    expect(result.stopMessage).toBe(
+      "Last patch worsened absolute error by 6.865 m; best known instruction preserved.",
+    );
+    expect(result.stopMessage).not.toMatch(/improved by -/);
+    expect(result.session.bestRun?.runId).toBe(result.session.runs[1]?.runId);
   });
 
   it("stops on success when a run enters the tolerance band", async () => {

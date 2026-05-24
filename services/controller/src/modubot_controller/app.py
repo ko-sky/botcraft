@@ -1,10 +1,18 @@
 from fastapi import FastAPI, HTTPException
 
-from modubot_controller.config import CONTROLLER_VERSION, DEFAULT_POLICY_HEAD_ID, EXPERIENCE_LOG_ENABLED, STRATEGY_ID, TRAINING_MODE
+from modubot_controller.config import (
+    CONTROLLER_VERSION,
+    DEFAULT_POLICY_HEAD_ID,
+    DEV_RESET_ENABLED,
+    EXPERIENCE_LOG_ENABLED,
+    STRATEGY_ID,
+    TRAINING_MODE,
+)
 from modubot_controller.models import (
     ControllerMetadata,
     HealthResponse,
     LastTrainUpdateSummary,
+    LearningResetResponse,
     LearningStatusResponse,
     PolicyHeadMetadata,
     SuggestPatchRequest,
@@ -71,6 +79,7 @@ def metadata() -> ControllerMetadata:
             "health": "GET /health",
             "metadata": "GET /metadata",
             "learningStatus": "GET /learning/status",
+            **({"learningReset": "POST /learning/reset"} if DEV_RESET_ENABLED else {}),
             "suggest": "POST /suggest",
             "train": "POST /train",
         },
@@ -87,6 +96,29 @@ def _parse_last_train_update(raw: dict | None) -> LastTrainUpdateSummary | None:
         return None
 
 
+def _resolve_last_accepted_scale(last_raw: dict | None) -> float | None:
+    if last_raw is None or not last_raw.get("updateApplied"):
+        return None
+
+    experiences = last_raw.get("experiences")
+    if not isinstance(experiences, list):
+        return None
+
+    accepted_scale: float | None = None
+    for row in experiences:
+        if not isinstance(row, dict):
+            continue
+
+        candidate = row.get("proposedScale")
+        if candidate is None:
+            candidate = row.get("heuristicScaleHint")
+
+        if isinstance(candidate, (int, float)) and candidate > 0:
+            accepted_scale = float(candidate)
+
+    return accepted_scale
+
+
 @app.get("/learning/status", response_model=LearningStatusResponse)
 def learning_status() -> LearningStatusResponse:
     store = get_policy_store()
@@ -96,9 +128,11 @@ def learning_status() -> LearningStatusResponse:
     return LearningStatusResponse(
         policyVersion=meta.policy_version,
         updateCount=meta.update_count,
+        trainingSteps=meta.training_steps,
         totalExperienceCount=meta.total_experience_count,
         lastRewardMean=meta.last_reward_mean,
         lastLossValue=meta.last_loss_value,
+        lastAcceptedScale=_resolve_last_accepted_scale(last_raw),
         lastUpdatedAt=meta.last_updated_at,
         checkpointId=meta.checkpoint_id,
         activePolicyHeadId=meta.active_policy_head_id,  # type: ignore[arg-type]
@@ -106,6 +140,31 @@ def learning_status() -> LearningStatusResponse:
         experienceLogPath=str(store.experience_log.log_path),
         experienceLogEntryCount=store.experience_log.entry_count(),
         lastTrainUpdate=_parse_last_train_update(last_raw),
+    )
+
+
+@app.post("/learning/reset", response_model=LearningResetResponse)
+def learning_reset() -> LearningResetResponse:
+    if not DEV_RESET_ENABLED:
+        raise HTTPException(status_code=404, detail="Not found")
+
+    store = get_policy_store()
+    before_version = store.get_metadata().policy_version
+    metadata, archive_path = store.reset_to_baseline(archive=True)
+
+    return LearningResetResponse(
+        message=(
+            f"Policy reset to baseline (was v{before_version}, now v{metadata.policy_version})."
+        ),
+        policyVersion=metadata.policy_version,
+        checkpointId=metadata.checkpoint_id,
+        updateCount=metadata.update_count,
+        trainingSteps=metadata.training_steps,
+        totalExperienceCount=metadata.total_experience_count,
+        checkpointArchived=archive_path is not None,
+        archivePath=archive_path,
+        experienceLogPreserved=True,
+        experienceLogEntryCount=store.experience_log.entry_count(),
     )
 
 

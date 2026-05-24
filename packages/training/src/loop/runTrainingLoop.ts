@@ -10,6 +10,8 @@ import {
 import type { TrainingSession } from "../schemas/session.js";
 import type { TrainingRun } from "../schemas/run.js";
 import { defaultInstructionPatchStrategy } from "../patching/strategy/defaultPatchStrategy.js";
+import { canAttemptBracketRecovery } from "../patching/bracketRecovery/findDurationBracket.js";
+import { formatNoImprovementStopMessage } from "../improvement/trainingImprovementCopy.js";
 import { buildTrainingRun } from "../scoring/buildTrainingRun.js";
 import { selectBestRun } from "../scoring/selectBestRun.js";
 import type { RunTrainingLoopParams } from "./types.js";
@@ -153,9 +155,18 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
         previousRun.metrics.absoluteDistanceErrorMeters -
         trainingRun.metrics.absoluteDistanceErrorMeters;
 
-      if (errorImprovementMeters < config.minImprovementMeters) {
+      const bracketRecoveryPending = canAttemptBracketRecovery(
+        runs,
+        trainingRun,
+        config.targetDistanceMeters,
+      );
+
+      if (!bracketRecoveryPending && errorImprovementMeters < config.minImprovementMeters) {
         stopReason = "no_improvement";
-        stopMessage = `Absolute distance error improved by ${errorImprovementMeters.toFixed(3)} m, below minimum ${config.minImprovementMeters} m threshold.`;
+        stopMessage = formatNoImprovementStopMessage({
+          latestRunErrorDeltaMeters: errorImprovementMeters,
+          minImprovementMeters: config.minImprovementMeters,
+        });
         break;
       }
     }

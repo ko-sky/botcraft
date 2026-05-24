@@ -17,6 +17,12 @@ EXPERIENCE_LOG_ENABLED = os.environ.get("MODUBOT_EXPERIENCE_LOG_ENABLED", "1").l
     "no",
 )
 
+DEV_RESET_ENABLED = os.environ.get("MODUBOT_ENABLE_DEV_RESET", "").lower() in (
+    "1",
+    "true",
+    "yes",
+)
+
 _PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 POLICY_STATE_DIR = Path(
     os.environ.get(

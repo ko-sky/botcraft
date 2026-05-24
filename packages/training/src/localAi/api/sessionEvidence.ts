@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { LocalAiTrainUpdateResult } from "../client/types.js";
 import { buildCheckpointId } from "../learning/evidenceSchemas.js";
+import { localAiSafetyGuardEvidenceSchema } from "../safety/physicalScaleGuard.js";
 
 /** Controller policy state captured around POST /train (EPIC-09 Stream D). */
 export const localAiControllerSessionEvidenceSchema = z.object({
@@ -42,6 +43,7 @@ export const localAiActiveSessionSchema = z.object({
   trainUpdateStatus: z.enum(["accepted", "accepted_stub", "skipped", "failed"]),
   controller: localAiControllerSessionEvidenceSchema.optional(),
   learning: localAiLearningSessionEvidenceSchema.optional(),
+  safetyGuard: localAiSafetyGuardEvidenceSchema.optional(),
 });
 
 export type LocalAiActiveSessionEvidence = z.infer<typeof localAiActiveSessionSchema>;
@@ -76,6 +78,7 @@ export function buildLocalAiActiveSessionEvidence(params: {
   trainResult?: LocalAiTrainUpdateResult;
   trainCalled: boolean;
   trainFailed?: boolean;
+  safetyGuard?: z.infer<typeof localAiSafetyGuardEvidenceSchema>;
 }): LocalAiActiveSessionEvidence {
   const trainResult = params.trainResult;
   const experienceCount = trainResult?.experienceCount ?? params.experiencesSubmitted;
@@ -130,6 +133,7 @@ export function buildLocalAiActiveSessionEvidence(params: {
       checkpointIdAfter,
     }),
     learning,
+    ...(params.safetyGuard !== undefined ? { safetyGuard: params.safetyGuard } : {}),
   });
 }
 

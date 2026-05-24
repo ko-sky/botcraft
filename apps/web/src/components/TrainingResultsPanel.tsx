@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  formatImprovementSummaryCopy,
+  formatStopReason,
+} from "../lib/improvement-formatters";
 import { formatDurationMs, formatMeters, formatSignedMeters } from "../lib/formatters";
 import {
   buildSelfLearningEvidenceView,
@@ -11,7 +15,6 @@ import {
 import {
   buildScriptCommandDiff,
   formatPatchSource,
-  formatStopReason,
   prettyPrintModuleScript,
   resolveRunInstructionUpdateReason,
 } from "../lib/script-diff";
@@ -73,7 +76,7 @@ export function TrainingResultsPanel({
             Session: {data.finalStatus}
           </span>
           <span className="runtime-badge runtime-badge--neutral">
-            Stop: {formatStopReason(data.stopReason)}
+            Stop: {formatStopReason(data.stopReason, data.improvementSummary)}
           </span>
           <span className="runtime-badge runtime-badge--neutral">
             Patch source: {patchSourceLabel}
@@ -90,7 +93,12 @@ export function TrainingResultsPanel({
             <span className="runtime-badge runtime-badge--warning">Target not reached</span>
           )}
         </div>
-        <p className="panel__body panel__body--muted">{data.stopMessage}</p>
+        <p className="panel__body panel__body--muted">
+          {formatImprovementSummaryCopy(data.improvementSummary)}
+        </p>
+        {data.stopMessage !== formatImprovementSummaryCopy(data.improvementSummary) ? (
+          <p className="panel__body panel__body--muted">{data.stopMessage}</p>
+        ) : null}
         <dl className="baseline-summary">
           <div className="baseline-summary__row">
             <dt>Session</dt>

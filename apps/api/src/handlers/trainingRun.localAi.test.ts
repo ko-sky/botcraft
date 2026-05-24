@@ -374,4 +374,156 @@ describe("@modubot/api training run local_ai strategy", () => {
 
     await app.close();
   });
+
+  it("rejects unsafe physical scale with safetyGuard evidence when fallback is false", async () => {
+    const env = loadEnv({ ...process.env, NODE_ENV: "test" });
+    setTrainingRunHandlerDeps({
+      createLocalAiControllerClient: () =>
+        createMockLocalAiClient({
+          suggest: async (context) => {
+            const duration = context.currentCandidate.script.commands[0]?.durationMs ?? 14_000;
+            const unsafeScale = 8;
+
+            return {
+              proposal: {
+                outcome: "proposal",
+                policyHeadId: "motor_duration_v1",
+                patchSource: "ai_controller",
+                strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,
+                confidence: 0.7,
+                rationale: "Unsafe physical scale mock",
+                changes: [
+                  {
+                    moduleId: "left_motor",
+                    commandIndex: 0,
+                    field: "durationMs",
+                    previousValue: duration,
+                    nextValue: Math.round(duration * unsafeScale),
+                    scaleFactor: unsafeScale,
+                  },
+                  {
+                    moduleId: "right_motor",
+                    commandIndex: 1,
+                    field: "durationMs",
+                    previousValue: duration,
+                    nextValue: Math.round(duration * unsafeScale),
+                    scaleFactor: unsafeScale,
+                  },
+                ],
+              },
+            };
+          },
+        }),
+    });
+
+    const app = await buildServer(env);
+    const response = await app.inject({
+      method: "POST",
+      url: "/training/run",
+      payload: {
+        missionText: "drive 10 meters",
+        maxRuns: 5,
+        trainingStrategy: "local_ai",
+        fallbackToHeuristic: false,
+      },
+    });
+
+    const body = response.json<{
+      data: {
+        stopReason: string;
+        localAi: {
+          safetyGuard?: {
+            applied: boolean;
+            action: string;
+            reason: string;
+          };
+        };
+      };
+    }>();
+
+    expect(response.statusCode).toBe(200);
+    expect(body.data.stopReason).toBe("patch_rejected");
+    expect(body.data.localAi.safetyGuard).toMatchObject({
+      applied: true,
+      reason: "unsafe_physical_scale",
+      action: "rejected",
+    });
+
+    await app.close();
+  });
+
+  it("falls back to heuristic with safetyGuard when fallbackToHeuristic is true", async () => {
+    const env = loadEnv({ ...process.env, NODE_ENV: "test" });
+    setTrainingRunHandlerDeps({
+      createLocalAiControllerClient: () =>
+        createMockLocalAiClient({
+          suggest: async (context) => {
+            const duration = context.currentCandidate.script.commands[0]?.durationMs ?? 14_000;
+            const unsafeScale = 8;
+
+            return {
+              proposal: {
+                outcome: "proposal",
+                policyHeadId: "motor_duration_v1",
+                patchSource: "ai_controller",
+                strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,
+                confidence: 0.7,
+                rationale: "Unsafe physical scale mock",
+                changes: [
+                  {
+                    moduleId: "left_motor",
+                    commandIndex: 0,
+                    field: "durationMs",
+                    previousValue: duration,
+                    nextValue: Math.round(duration * unsafeScale),
+                    scaleFactor: unsafeScale,
+                  },
+                  {
+                    moduleId: "right_motor",
+                    commandIndex: 1,
+                    field: "durationMs",
+                    previousValue: duration,
+                    nextValue: Math.round(duration * unsafeScale),
+                    scaleFactor: unsafeScale,
+                  },
+                ],
+              },
+            };
+          },
+        }),
+    });
+
+    const app = await buildServer(env);
+    const response = await app.inject({
+      method: "POST",
+      url: "/training/run",
+      payload: {
+        missionText: "drive 10 meters",
+        maxRuns: 3,
+        trainingStrategy: "local_ai",
+        fallbackToHeuristic: true,
+      },
+    });
+
+    const body = response.json<{
+      data: {
+        stopReason: string;
+        bestActualDistanceMeters: number;
+        appliedInstructionPatches: Array<{ source: string }>;
+        localAi: {
+          safetyGuard?: { action: string };
+        };
+      };
+    }>();
+
+    expect(response.statusCode).toBe(200);
+    expect(body.data.stopReason).toBe("success");
+    expect(body.data.localAi.safetyGuard?.action).toBe("fallback_to_heuristic");
+    expect(
+      body.data.appliedInstructionPatches.some((p) => p.source === "heuristic_optimizer"),
+    ).toBe(true);
+    expect(body.data.bestActualDistanceMeters).toBeCloseTo(9.999, 2);
+
+    await app.close();
+  });
 });

@@ -3,6 +3,9 @@ import { moduleScriptSchema, type ModuleScript } from "@modubot/dsl";
 import {
   bestRunSelectionSchema,
   buildTrainingCompatibilityView,
+  computeBestKnownPreserved,
+  computeLatestRunErrorDeltaMeters,
+  formatImprovementHeadline,
   instructionPatchSchema,
   instructionPatchSourceSchema,
   instructionSessionViewSchema,
@@ -59,9 +62,16 @@ export type TrainingRunRequest = z.infer<typeof trainingRunRequestSchema>;
 export const trainingImprovementSummarySchema = z.object({
   initialAbsoluteErrorMeters: z.number().nonnegative(),
   bestAbsoluteErrorMeters: z.number().nonnegative(),
+  /** Best-known |error| reduction from initial run to selected best run. */
   errorReductionMeters: z.number(),
   reachedTarget: z.boolean(),
   runCount: z.number().int().positive(),
+  /** Previous run |error| minus latest run |error|; negative means latest patch worsened. */
+  latestRunErrorDeltaMeters: z.number().optional(),
+  /** True when the last run is not the selected best known instruction. */
+  bestKnownPreserved: z.boolean(),
+  /** User-facing improvement narrative for UI. */
+  improvementHeadline: z.string().min(1),
 });
 
 export type TrainingImprovementSummary = z.infer<typeof trainingImprovementSummarySchema>;
@@ -145,21 +155,47 @@ export function resolveTrainingMaxRuns(maxRuns: number | undefined): number {
 export function buildTrainingImprovementSummary(params: {
   runs: readonly TrainingRun[];
   bestRun: BestRunSelection | null;
+  minImprovementMeters?: number;
 }): TrainingImprovementSummary {
   const initialRun = params.runs[0]!;
+  const lastRun = params.runs[params.runs.length - 1]!;
   const bestRecord =
     params.bestRun === null
       ? initialRun
       : (params.runs.find((run) => run.runId === params.bestRun!.runId) ?? initialRun);
+  const errorReductionMeters =
+    initialRun.metrics.absoluteDistanceErrorMeters -
+    bestRecord.metrics.absoluteDistanceErrorMeters;
+  const latestRunErrorDeltaMeters =
+    params.runs.length >= 2
+      ? computeLatestRunErrorDeltaMeters(
+          params.runs[params.runs.length - 2]!.metrics.absoluteDistanceErrorMeters,
+          lastRun.metrics.absoluteDistanceErrorMeters,
+        )
+      : undefined;
+  const bestKnownPreserved = computeBestKnownPreserved({
+    runs: params.runs,
+    bestRun: params.bestRun,
+  });
+  const improvementHeadline = formatImprovementHeadline({
+    errorReductionMeters,
+    ...(latestRunErrorDeltaMeters !== undefined
+      ? { latestRunErrorDeltaMeters }
+      : {}),
+    ...(params.minImprovementMeters !== undefined
+      ? { minImprovementMeters: params.minImprovementMeters }
+      : {}),
+  });
 
   return trainingImprovementSummarySchema.parse({
     initialAbsoluteErrorMeters: initialRun.metrics.absoluteDistanceErrorMeters,
     bestAbsoluteErrorMeters: bestRecord.metrics.absoluteDistanceErrorMeters,
-    errorReductionMeters:
-      initialRun.metrics.absoluteDistanceErrorMeters -
-      bestRecord.metrics.absoluteDistanceErrorMeters,
+    errorReductionMeters,
     reachedTarget: bestRecord.missionStatus === "success",
     runCount: params.runs.length,
+    ...(latestRunErrorDeltaMeters !== undefined ? { latestRunErrorDeltaMeters } : {}),
+    bestKnownPreserved,
+    improvementHeadline,
   });
 }
 
@@ -197,7 +233,11 @@ export function buildTrainingRunResponseData(params: {
     finalStatus: params.loopResult.session.status,
     stopReason: params.loopResult.stopReason,
     stopMessage: params.loopResult.stopMessage,
-    improvementSummary: buildTrainingImprovementSummary({ runs, bestRun }),
+    improvementSummary: buildTrainingImprovementSummary({
+      runs,
+      bestRun,
+      minImprovementMeters: params.loopResult.session.config.minImprovementMeters,
+    }),
     targetDistanceMeters: params.intent.distanceMeters,
     initialActualDistanceMeters: initialRun.metrics.actualDistanceMeters,
     bestActualDistanceMeters: bestRecord.metrics.actualDistanceMeters,

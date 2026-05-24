@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import pickle
+import shutil
 from dataclasses import asdict, dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -150,6 +151,46 @@ class PolicyStore:
 
     def get_metadata(self) -> PolicyStateMetadata:
         return self.metadata
+
+    def reset_to_baseline(self, *, archive: bool = True) -> tuple[PolicyStateMetadata, str | None]:
+        """Archive active checkpoint, wipe on-disk policy state, reinitialize baseline weights.
+
+        The append-only experience log under ``experiences/`` is preserved.
+        """
+        archive_path: str | None = None
+
+        if archive and (self.checkpoint_path.exists() or self.metadata_path.exists()):
+            archive_dir = self.state_dir / "archives"
+            archive_dir.mkdir(parents=True, exist_ok=True)
+            stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+            archive_base = archive_dir / f"module_policy_v{self.metadata.policy_version}_{stamp}"
+
+            if self.checkpoint_path.exists():
+                checkpoint_archive = archive_base.with_suffix(".pt")
+                shutil.copy2(self.checkpoint_path, checkpoint_archive)
+                archive_path = str(checkpoint_archive)
+
+            if self.metadata_path.exists():
+                metadata_archive = archive_base.with_name(f"{archive_base.name}_metadata.json")
+                shutil.copy2(self.metadata_path, metadata_archive)
+                if archive_path is None:
+                    archive_path = str(metadata_archive)
+
+        if self.checkpoint_path.exists():
+            self.checkpoint_path.unlink()
+
+        if self.metadata_path.exists():
+            self.metadata_path.unlink()
+
+        self.policy = ModuleInstructionPolicy()
+        if self._deterministic:
+            initialize_deterministic_policy(self.policy)
+
+        self.optimizer = torch.optim.Adam(self.policy.parameters(), lr=LEARNING_RATE)
+        self.metadata = self._baseline_metadata()
+        self._last_suggest.clear()
+
+        return self.metadata, archive_path
 
     def suggest_scale(
         self,
@@ -310,11 +351,33 @@ def get_policy_store(state_dir: Path | None = None) -> PolicyStore:
     return _STORE
 
 
-def reset_policy_store(state_dir: Path | None = None) -> None:
+def reset_policy_store(
+    state_dir: Path | None = None,
+    *,
+    archive: bool = True,
+    wipe_disk: bool = False,
+) -> PolicyStateMetadata | None:
+    """Rebind the process-global store.
+
+    When ``wipe_disk`` is true, archive + delete active checkpoint files and
+    reinitialize weights in ``state_dir`` (or the configured default directory).
+    """
     global _STORE
+
+    if wipe_disk:
+        from modubot_controller.config import POLICY_STATE_DIR
+
+        target_dir = state_dir if state_dir is not None else POLICY_STATE_DIR
+        store = PolicyStore(target_dir)
+        metadata, _archive_path = store.reset_to_baseline(archive=archive)
+        _STORE = store
+        return metadata
+
     _STORE = None
     if state_dir is not None:
         _STORE = PolicyStore(state_dir)
+
+    return None
 
 
 def suggest_with_policy(

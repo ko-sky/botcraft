@@ -311,6 +311,17 @@ training session → experiences → POST /train → checkpoint saved
 
 MVP proof: **policy update + checkpoint reuse** (multi-session tests + `docker:smoke:learning`). Heuristic remains default.
 
+**EPIC-09.1 functional acceptance (drive 10 m):** checkpoint update is **learning evidence**; reaching the tolerance band is **physical outcome evidence**. These are separate signals and both belong in API/UI:
+
+| Signal | Meaning | Example fields |
+| ------ | ------- | -------------- |
+| Learning evidence | Controller trained / checkpoint advanced | `localAi.learning.updateApplied`, `localAi.controller.policyVersionAfter` |
+| Physical outcome | Simulation proved mission inside tolerance | `bestRun.missionStatus === "success"`, `improvementSummary.reachedTarget`, `stopReason === "success"` |
+
+A session may show **policy updated** while the best instruction still misses target — UI must not equate checkpoint reuse with mission solved. With `fallbackToHeuristic: true`, recovery via physical scale guard or bracket interpolation may reach target even when the last AI patch was unsafe.
+
+Regression: `apps/api/src/regression/epic091FunctionalAcceptance.test.ts`.
+
 Report: [reports/EPIC-09.md](./reports/EPIC-09.md).
 
 ### Level C — LLM engineering critic _(post-MVP)_
