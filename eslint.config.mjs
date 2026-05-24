@@ -44,5 +44,33 @@ export default tseslint.config(
         ...globals.browser,
       },
     },
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@modubot/training",
+              message:
+                "Web calls POST /training/run via HTTP — do not import @modubot/training for execution.",
+            },
+            {
+              name: "@modubot/sim",
+              message: "Web calls API for simulation — do not import @modubot/sim for execution.",
+            },
+            {
+              name: "@modubot/compiler",
+              message:
+                "Web calls API for parse/compile — do not import @modubot/compiler for execution.",
+            },
+            {
+              name: "@modubot/dsl",
+              message:
+                "Web calls API for DSL validation — do not import @modubot/dsl for execution.",
+            },
+          ],
+        },
+      ],
+    },
   },
 );

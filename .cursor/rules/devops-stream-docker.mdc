@@ -1,0 +1,59 @@
+---
+description: Пересборка Docker-контейнеров при работе с DevOps-стримом
+globs: infra/**,**/Dockerfile
+alwaysApply: false
+---
+
+# DevOps stream — пересборка контейнеров
+
+При работе над **DevOps/Docker-стримом** эпика (изменения в `infra/`, `Dockerfile`, compose, runtime-зависимостях `api`/`web`) **обязательно пересобрать и перезапустить** затронутые сервисы — не полагаться на уже запущенные контейнеры.
+
+## Когда пересобирать
+
+- Изменились `infra/docker-compose.local.yml`, `apps/api/Dockerfile`, `apps/web/Dockerfile`
+- Менялись пакеты в цепочке сборки образа (`packages/domain`, `sim`, `dsl`, `compiler`, `parser` и т.д.)
+- Менялись env/args образа (`NEXT_PUBLIC_API_URL`, `LLM_PROVIDER`, порты, healthcheck)
+- Нужно проверить smoke/acceptance в Docker после правок кода
+
+## Baseline (web + api)
+
+```bash
+docker compose -f infra/docker-compose.local.yml up --build -d
+```
+
+Профиль **ai-lab** (n8n, Postgres, Ollama) — только если стрим явно затрагивает AI-сервисы:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d
+```
+
+Пересборка **одного** сервиса (если менялся только он):
+
+```bash
+docker compose -f infra/docker-compose.local.yml up --build -d api
+docker compose -f infra/docker-compose.local.yml up --build -d web
+```
+
+## Проверка после пересборки
+
+```bash
+docker compose -f infra/docker-compose.local.yml ps
+curl -s http://localhost:4000/health
+curl -s http://localhost:4000/domain/mvp
+```
+
+Ожидаемое состояние baseline: **api** healthy на `:4000`, **web** running на `:3000`.
+
+## Отчёт по эпику
+
+В секции **DevOps validation** completion report фиксировать:
+
+1. Команду пересборки (с `--build`)
+2. Результат `docker compose ps`
+3. Реальные результаты smoke (`curl`, product routes) — не «должно работать»
+
+## Не делать
+
+- Не считать `pnpm dev` / `pnpm build` на хосте заменой Docker-проверке для DevOps-стрима
+- Не использовать `up -d` без `--build` после изменений в образах или зависимостях
+- Не поднимать `ai-lab` по умолчанию — baseline MVP: только **web + api**, `LLM_PROVIDER=mock`

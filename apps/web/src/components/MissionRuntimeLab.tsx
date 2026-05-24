@@ -15,14 +15,29 @@ import {
   formatSignedMeters,
 } from "../lib/formatters";
 import { formatDistanceMeters, formatToleranceMeters } from "../lib/domain-baseline";
+import {
+  fetchTrainingRun,
+  TrainingRunRequestError,
+  type TrainingRunSuccessData,
+} from "../lib/training-api";
+import { TrainingResultsPanel } from "./TrainingResultsPanel";
 
 const DEFAULT_MISSION_TEXT = "drive 10 meters";
+const DEFAULT_MAX_RUNS = 5;
 
-type RunState =
+type MissionRunState =
   | { kind: "idle" }
   | { kind: "loading"; missionText: string }
   | { kind: "success"; data: MissionRunSuccessData; requestLabel: string }
   | { kind: "error"; missionText: string; error: ProductErrorResponse };
+
+type TrainingRunState =
+  | { kind: "idle" }
+  | { kind: "loading"; missionText: string }
+  | { kind: "success"; data: TrainingRunSuccessData; requestLabel: string }
+  | { kind: "error"; missionText: string; error: ProductErrorResponse };
+
+type ActiveView = "mission" | "training";
 
 const TELEMETRY_PREVIEW_HEAD = 3;
 const TELEMETRY_PREVIEW_TAIL = 2;
@@ -39,9 +54,50 @@ function formatPhaseLabel(phase: string): string {
   return phase.charAt(0).toUpperCase() + phase.slice(1);
 }
 
+function buildNetworkError(error: unknown): ProductErrorResponse {
+  return {
+    ok: false,
+    requestId: "client",
+    error: {
+      code: "NETWORK_ERROR",
+      message: error instanceof Error ? error.message : "Failed to reach the API.",
+    },
+  };
+}
+
+function PipelineErrorPanel({ title, error }: { title: string; error: ProductErrorResponse }) {
+  return (
+    <section className="panel panel--runtime-error">
+      <h2 className="panel__title">{title}</h2>
+      <div className="runtime-banner runtime-banner--error">
+        <strong>{error.error.code}</strong>
+        {error.error.phase ? (
+          <span className="runtime-badge runtime-badge--error">phase: {error.error.phase}</span>
+        ) : null}
+      </div>
+      <p className="runtime-status">{error.error.message}</p>
+      {error.error.issues && error.error.issues.length > 0 ? (
+        <ul className="runtime-issue-list">
+          {error.error.issues.map((issue) => (
+            <li key={`${issue.code}-${issue.path ?? issue.message}`}>
+              <span className="mono-inline">{issue.code}</span> — {issue.message}
+              {issue.path ? ` (${issue.path})` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </section>
+  );
+}
+
 export function MissionRuntimeLab() {
   const [missionText, setMissionText] = useState(DEFAULT_MISSION_TEXT);
-  const [runState, setRunState] = useState<RunState>({ kind: "idle" });
+  const [maxRuns, setMaxRuns] = useState(DEFAULT_MAX_RUNS);
+  const [missionState, setMissionState] = useState<MissionRunState>({ kind: "idle" });
+  const [trainingState, setTrainingState] = useState<TrainingRunState>({ kind: "idle" });
+  const [activeView, setActiveView] = useState<ActiveView>("mission");
+
+  const isBusy = missionState.kind === "loading" || trainingState.kind === "loading";
 
   const handleRunMission = async (): Promise<void> => {
     const trimmed = missionText.trim();
@@ -50,7 +106,8 @@ export function MissionRuntimeLab() {
       return;
     }
 
-    setRunState({ kind: "loading", missionText: trimmed });
+    setActiveView("mission");
+    setMissionState({ kind: "loading", missionText: trimmed });
 
     try {
       const data = await fetchMissionRun({
@@ -58,14 +115,14 @@ export function MissionRuntimeLab() {
         includeTelemetry: true,
       });
 
-      setRunState({
+      setMissionState({
         kind: "success",
         data,
         requestLabel: trimmed,
       });
     } catch (error) {
       if (error instanceof MissionRunRequestError) {
-        setRunState({
+        setMissionState({
           kind: "error",
           missionText: trimmed,
           error: error.response,
@@ -73,38 +130,83 @@ export function MissionRuntimeLab() {
         return;
       }
 
-      setRunState({
+      setMissionState({
         kind: "error",
         missionText: trimmed,
-        error: {
-          ok: false,
-          requestId: "client",
-          error: {
-            code: "NETWORK_ERROR",
-            message: error instanceof Error ? error.message : "Failed to reach the API.",
-          },
-        },
+        error: buildNetworkError(error),
       });
     }
   };
 
-  const successData = runState.kind === "success" ? runState.data : undefined;
+  const handleRunTraining = async (): Promise<void> => {
+    const trimmed = missionText.trim();
+
+    if (trimmed.length === 0) {
+      return;
+    }
+
+    setActiveView("training");
+    setTrainingState({ kind: "loading", missionText: trimmed });
+
+    try {
+      const data = await fetchTrainingRun({
+        missionText: trimmed,
+        maxRuns,
+      });
+
+      setTrainingState({
+        kind: "success",
+        data,
+        requestLabel: trimmed,
+      });
+    } catch (error) {
+      if (error instanceof TrainingRunRequestError) {
+        setTrainingState({
+          kind: "error",
+          missionText: trimmed,
+          error: error.response,
+        });
+        return;
+      }
+
+      setTrainingState({
+        kind: "error",
+        missionText: trimmed,
+        error: buildNetworkError(error),
+      });
+    }
+  };
+
+  const missionData = missionState.kind === "success" ? missionState.data : undefined;
+  const trainingData = trainingState.kind === "success" ? trainingState.data : undefined;
+
+  const viewportTraining = activeView === "training" && trainingData !== undefined;
+  const trackTargetMeters = viewportTraining
+    ? trainingData.targetDistanceMeters
+    : (missionData?.simulation.result.targetDistanceMeters ??
+      trainingData?.targetDistanceMeters ??
+      10);
+  const trackActualMeters = viewportTraining
+    ? trainingData.bestActualDistanceMeters
+    : (missionData?.simulation.result.actualDistanceMeters ??
+      trainingData?.initialActualDistanceMeters ??
+      0);
+  const trackProgress = Math.min(Math.max(trackActualMeters / trackTargetMeters, 0), 1);
+
   const telemetryPreview =
-    successData !== undefined
+    missionData !== undefined
       ? pickTelemetryPreview(
-          successData.simulation.telemetry ?? successData.simulation.result.telemetry,
+          missionData.simulation.telemetry ?? missionData.simulation.result.telemetry,
         )
       : [];
-  const trackTargetMeters = successData?.simulation.result.targetDistanceMeters ?? 10;
-  const trackActualMeters = successData?.simulation.result.actualDistanceMeters ?? 0;
-  const trackProgress = Math.min(Math.max(trackActualMeters / trackTargetMeters, 0), 1);
 
   return (
     <div className="runtime-lab">
       <section className="panel panel--runtime-mission">
         <h2 className="panel__title">Mission Input</h2>
         <p className="panel__body panel__body--muted">
-          Enter a drive-distance command. The API runs parse → compile → validate → simulate.
+          Enter a drive-distance command. Run a single pipeline or deterministic training via the
+          API.
         </p>
         <label className="runtime-field">
           <span className="runtime-field__label">Mission text</span>
@@ -114,7 +216,19 @@ export function MissionRuntimeLab() {
             value={missionText}
             onChange={(event) => setMissionText(event.target.value)}
             placeholder='e.g. "drive 10 meters" or "проедь 10 метров"'
-            disabled={runState.kind === "loading"}
+            disabled={isBusy}
+          />
+        </label>
+        <label className="runtime-field">
+          <span className="runtime-field__label">Training max runs</span>
+          <input
+            className="runtime-input runtime-input--compact"
+            type="number"
+            min={2}
+            max={10}
+            value={maxRuns}
+            onChange={(event) => setMaxRuns(Number(event.target.value))}
+            disabled={isBusy}
           />
         </label>
         <div className="runtime-actions">
@@ -122,22 +236,59 @@ export function MissionRuntimeLab() {
             type="button"
             className="runtime-button runtime-button--primary"
             onClick={() => void handleRunMission()}
-            disabled={runState.kind === "loading" || missionText.trim().length === 0}
+            disabled={isBusy || missionText.trim().length === 0}
           >
-            {runState.kind === "loading" ? "Running mission…" : "Run mission"}
+            {missionState.kind === "loading" ? "Running mission…" : "Run mission"}
+          </button>
+          <button
+            type="button"
+            className="runtime-button runtime-button--secondary"
+            onClick={() => void handleRunTraining()}
+            disabled={isBusy || missionText.trim().length === 0}
+          >
+            {trainingState.kind === "loading" ? "Running training…" : "Run training"}
           </button>
         </div>
-        {runState.kind === "loading" ? (
+        {missionState.kind === "loading" ? (
           <p className="runtime-status runtime-status--loading" aria-live="polite">
-            Executing pipeline for <span className="mono-inline">{runState.missionText}</span>
+            Executing single pipeline for{" "}
+            <span className="mono-inline">{missionState.missionText}</span>
+          </p>
+        ) : null}
+        {trainingState.kind === "loading" ? (
+          <p className="runtime-status runtime-status--loading" aria-live="polite">
+            Running training loop for{" "}
+            <span className="mono-inline">{trainingState.missionText}</span> (up to {maxRuns} runs)
           </p>
         ) : null}
       </section>
 
       <section className="panel panel--runtime-viewport">
         <h2 className="panel__title">Distance Snapshot</h2>
-        {successData ? (
+        {viewportTraining || missionData ? (
           <>
+            <div className="runtime-viewport-tabs">
+              <button
+                type="button"
+                className={`runtime-viewport-tab ${
+                  activeView === "mission" ? "runtime-viewport-tab--active" : ""
+                }`}
+                onClick={() => setActiveView("mission")}
+                disabled={missionData === undefined}
+              >
+                Single run
+              </button>
+              <button
+                type="button"
+                className={`runtime-viewport-tab ${
+                  activeView === "training" ? "runtime-viewport-tab--active" : ""
+                }`}
+                onClick={() => setActiveView("training")}
+                disabled={trainingData === undefined}
+              >
+                Training best
+              </button>
+            </div>
             <div className="runtime-track" aria-label="Distance snapshot">
               <div className="runtime-track__line" />
               <div
@@ -154,61 +305,55 @@ export function MissionRuntimeLab() {
             </div>
             <dl className="baseline-summary baseline-summary--compact">
               <div className="baseline-summary__row">
+                <dt>View</dt>
+                <dd>{viewportTraining ? "Training best" : "Single run"}</dd>
+              </div>
+              <div className="baseline-summary__row">
                 <dt>Target</dt>
-                <dd>{formatMeters(successData.simulation.result.targetDistanceMeters, 1)}</dd>
+                <dd>{formatMeters(trackTargetMeters, 1)}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Actual</dt>
-                <dd>{formatMeters(successData.simulation.result.actualDistanceMeters)}</dd>
+                <dd>{formatMeters(trackActualMeters)}</dd>
               </div>
+              {viewportTraining && trainingData ? (
+                <div className="baseline-summary__row">
+                  <dt>Initial</dt>
+                  <dd>{formatMeters(trainingData.initialActualDistanceMeters)}</dd>
+                </div>
+              ) : null}
             </dl>
           </>
         ) : (
           <p className="panel__body panel__body--muted">
-            Run a mission to see target vs actual distance. Canvas replay arrives in EPIC-10.
+            Run a mission or training session to see target vs actual distance. Canvas replay
+            arrives in EPIC-10.
           </p>
         )}
       </section>
 
-      {runState.kind === "error" ? (
-        <section className="panel panel--runtime-error">
-          <h2 className="panel__title">Pipeline Error</h2>
-          <div className="runtime-banner runtime-banner--error">
-            <strong>{runState.error.error.code}</strong>
-            {runState.error.error.phase ? (
-              <span className="runtime-badge runtime-badge--error">
-                phase: {runState.error.error.phase}
-              </span>
-            ) : null}
-          </div>
-          <p className="runtime-status">{runState.error.error.message}</p>
-          {runState.error.error.issues && runState.error.error.issues.length > 0 ? (
-            <ul className="runtime-issue-list">
-              {runState.error.error.issues.map((issue) => (
-                <li key={`${issue.code}-${issue.path ?? issue.message}`}>
-                  <span className="mono-inline">{issue.code}</span> — {issue.message}
-                  {issue.path ? ` (${issue.path})` : ""}
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
+      {missionState.kind === "error" ? (
+        <PipelineErrorPanel title="Mission Pipeline Error" error={missionState.error} />
       ) : null}
 
-      {successData ? (
+      {trainingState.kind === "error" ? (
+        <PipelineErrorPanel title="Training Error" error={trainingState.error} />
+      ) : null}
+
+      {missionData ? (
         <>
           <section className="panel panel--runtime-pipeline">
-            <h2 className="panel__title">Pipeline Status</h2>
+            <h2 className="panel__title">Single Run — Pipeline Status</h2>
             <div className="runtime-banner-row">
               <span className="runtime-badge runtime-badge--success">Pipeline: completed</span>
               <span
                 className={`runtime-badge ${
-                  successData.pipeline.missionStatus === "success"
+                  missionData.pipeline.missionStatus === "success"
                     ? "runtime-badge--success"
                     : "runtime-badge--warning"
                 }`}
               >
-                Mission: {successData.pipeline.missionStatus}
+                Mission: {missionData.pipeline.missionStatus}
               </span>
             </div>
             <p className="panel__body panel__body--muted">
@@ -216,7 +361,7 @@ export function MissionRuntimeLab() {
               simulated robot reached the target band.
             </p>
             <ul className="runtime-phase-list">
-              {Object.entries(successData.pipeline.phases).map(([phase, status]) => (
+              {Object.entries(missionData.pipeline.phases).map(([phase, status]) => (
                 <li key={phase}>
                   <span>{formatPhaseLabel(phase)}</span>
                   <span className="runtime-badge runtime-badge--neutral">{status}</span>
@@ -226,86 +371,86 @@ export function MissionRuntimeLab() {
           </section>
 
           <section className="panel panel--runtime-intent">
-            <h2 className="panel__title">Parsed Intent</h2>
+            <h2 className="panel__title">Single Run — Parsed Intent</h2>
             <dl className="baseline-summary">
               <div className="baseline-summary__row">
                 <dt>Source</dt>
-                <dd>{successData.sourceText}</dd>
+                <dd>{missionData.sourceText}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Type</dt>
-                <dd>{successData.intent.type}</dd>
+                <dd>{missionData.intent.type}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Direction</dt>
-                <dd>{successData.intent.direction}</dd>
+                <dd>{missionData.intent.direction}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Distance</dt>
-                <dd>{formatDistanceMeters(successData.intent.distanceMeters)}</dd>
+                <dd>{formatDistanceMeters(missionData.intent.distanceMeters)}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Tolerance</dt>
-                <dd>{formatToleranceMeters(successData.intent.toleranceMeters)}</dd>
+                <dd>{formatToleranceMeters(missionData.intent.toleranceMeters)}</dd>
               </div>
             </dl>
           </section>
 
           <section className="panel panel--runtime-script">
-            <h2 className="panel__title">Generated Module Script</h2>
+            <h2 className="panel__title">Single Run — Generated Script</h2>
             <p className="panel__label">Pretty script</p>
-            <pre className="code-block">{successData.prettyScript}</pre>
+            <pre className="code-block">{missionData.prettyScript}</pre>
             <p className="panel__label">Per-module commands</p>
             <pre className="code-block code-block--compact">
-              {JSON.stringify(successData.script.commands, null, 2)}
+              {JSON.stringify(missionData.script.commands, null, 2)}
             </pre>
             <p className="panel__body panel__body--muted">
-              Strategy: <span className="mono-inline">{successData.strategy.id}</span>
+              Strategy: <span className="mono-inline">{missionData.strategy.id}</span>
             </p>
           </section>
 
           <section className="panel panel--runtime-result">
-            <h2 className="panel__title">Simulation Result</h2>
+            <h2 className="panel__title">Single Run — Simulation Result</h2>
             <dl className="baseline-summary">
               <div className="baseline-summary__row">
                 <dt>Sim status</dt>
-                <dd>{successData.simulation.result.status}</dd>
+                <dd>{missionData.simulation.result.status}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Target</dt>
-                <dd>{formatMeters(successData.simulation.result.targetDistanceMeters, 1)}</dd>
+                <dd>{formatMeters(missionData.simulation.result.targetDistanceMeters, 1)}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Actual</dt>
-                <dd>{formatMeters(successData.simulation.result.actualDistanceMeters)}</dd>
+                <dd>{formatMeters(missionData.simulation.result.actualDistanceMeters)}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Error</dt>
-                <dd>{formatSignedMeters(successData.simulation.result.errorMeters)}</dd>
+                <dd>{formatSignedMeters(missionData.simulation.result.errorMeters)}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Duration</dt>
-                <dd>{formatDurationMs(successData.simulation.result.durationMs)}</dd>
+                <dd>{formatDurationMs(missionData.simulation.result.durationMs)}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Battery used</dt>
                 <dd>
-                  {successData.simulation.result.batteryUsedWh.toFixed(2)} Wh (
-                  {formatPercent(successData.simulation.batteryUsedPercent)})
+                  {missionData.simulation.result.batteryUsedWh.toFixed(2)} Wh (
+                  {formatPercent(missionData.simulation.batteryUsedPercent)})
                 </dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Telemetry</dt>
-                <dd>{successData.simulation.telemetrySummary.sampleCount} samples</dd>
+                <dd>{missionData.simulation.telemetrySummary.sampleCount} samples</dd>
               </div>
             </dl>
-            {successData.simulation.reason ? (
-              <p className="sample-reason">{successData.simulation.reason}</p>
+            {missionData.simulation.reason ? (
+              <p className="sample-reason">{missionData.simulation.reason}</p>
             ) : null}
           </section>
 
           <section className="panel panel--runtime-telemetry">
-            <h2 className="panel__title">Telemetry Preview</h2>
+            <h2 className="panel__title">Single Run — Telemetry Preview</h2>
             <p className="panel__body panel__body--muted">
               Compact preview (first {TELEMETRY_PREVIEW_HEAD} and last {TELEMETRY_PREVIEW_TAIL}{" "}
               points). Full replay arrives in EPIC-10.
@@ -335,6 +480,8 @@ export function MissionRuntimeLab() {
           </section>
         </>
       ) : null}
+
+      {trainingData ? <TrainingResultsPanel data={trainingData} /> : null}
     </div>
   );
 }

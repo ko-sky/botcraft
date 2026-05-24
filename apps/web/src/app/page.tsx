@@ -36,6 +36,7 @@ export default function HomePage() {
             <div>
               <p className="panel__label">Product API</p>
               <p className="panel__body mono-inline">POST /mission/run</p>
+              <p className="panel__body mono-inline">POST /training/run</p>
             </div>
             <div>
               <p className="panel__label">Execution boundary</p>

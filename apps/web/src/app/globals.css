@@ -96,7 +96,11 @@ textarea {
     "runtime-error runtime-error"
     "runtime-pipeline runtime-intent"
     "runtime-script runtime-result"
-    "runtime-telemetry runtime-telemetry";
+    "runtime-telemetry runtime-telemetry"
+    "runtime-training-summary runtime-training-summary"
+    "runtime-training-history runtime-training-history"
+    "runtime-training-best-script runtime-training-diff"
+    "runtime-training-telemetry runtime-training-telemetry";
 }
 
 .panel--runtime-mission {
@@ -130,6 +134,26 @@ textarea {
 
 .panel--runtime-telemetry {
   grid-area: runtime-telemetry;
+}
+
+.panel--runtime-training-summary {
+  grid-area: runtime-training-summary;
+}
+
+.panel--runtime-training-history {
+  grid-area: runtime-training-history;
+}
+
+.panel--runtime-training-best-script {
+  grid-area: runtime-training-best-script;
+}
+
+.panel--runtime-training-diff {
+  grid-area: runtime-training-diff;
+}
+
+.panel--runtime-training-telemetry {
+  grid-area: runtime-training-telemetry;
 }
 
 .panel--readiness {
@@ -205,6 +229,49 @@ textarea {
   background: var(--accent);
   border-color: #1d4ed8;
   color: #ffffff;
+}
+
+.runtime-button--secondary {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+  color: var(--text);
+}
+
+.runtime-input--compact {
+  max-width: 8rem;
+  resize: none;
+}
+
+.runtime-viewport-tabs {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.runtime-viewport-tab {
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.25rem 0.75rem;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.runtime-viewport-tab:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.runtime-viewport-tab--active {
+  background: var(--accent-soft);
+  border-color: #93c5fd;
+  color: #1d4ed8;
+}
+
+.runtime-table__row--best {
+  background: var(--success-soft);
 }
 
 .runtime-status {
@@ -688,6 +755,11 @@ textarea {
       "runtime-intent"
       "runtime-script"
       "runtime-result"
-      "runtime-telemetry";
+      "runtime-telemetry"
+      "runtime-training-summary"
+      "runtime-training-history"
+      "runtime-training-best-script"
+      "runtime-training-diff"
+      "runtime-training-telemetry";
   }
 }

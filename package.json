@@ -11,6 +11,7 @@
     "typecheck": "turbo typecheck",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "docker:smoke": "bash infra/docker-smoke.sh",
     "clean": "turbo clean && rm -rf node_modules"
   },
   "devDependencies": {
