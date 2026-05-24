@@ -138,7 +138,7 @@ Uses official `ollama/ollama` Docker image. Models stored in persistent volume `
 | Parse mission (mock) | web → api → rule-based/mock parser _(default MVP)_          |
 | Parse mission (AI)   | web → api → n8n → ollama → n8n → api (validate) _(EPIC-09)_ |
 | Simulate             | web → api → sim package (no n8n)                            |
-| Train (Level A)      | web → api → heuristic optimizer loop _(EPIC-07)_            |
+| Train (Level A)      | web → api → `POST /training/run` _(EPIC-07 — DONE)_         |
 | Train (Level B)      | web → api → controller service → validate → sim _(EPIC-08)_ |
 | Critique             | web → api → n8n → ollama _(EPIC-09)_ — rationale only       |
 

@@ -134,7 +134,7 @@ modubot-ai/
 
 - `@modubot/compiler` — rule-based parser (EN/RU), drive-distance compiler, `parseAndCompileMission`
 - Sim integration proof; API `GET /compiler/smoke`; web parser/compiler readiness panel
-- Compiled baseline undershoots (~2.83 m / 10 m) — expected until EPIC-07
+- Compiled baseline undershoots (~2.83 m / 10 m) — fixed by EPIC-07 training loop
 
 ### EPIC-06 — Simulation Runner API & Runtime Web UI
 
@@ -143,7 +143,7 @@ modubot-ai/
 - Product routes: `POST /mission/parse`, `/script/compile`, `/simulation/run`, `/mission/run`
 - Typed web client + `MissionRuntimeLab` runtime UI (API-only execution boundary)
 - Docker vertical slice: web + api; diagnostic smokes preserved; ai-lab optional
-- `"drive 10 meters"` → pipeline completes, simulation **failed** undershoot (~2.83 m) by design until EPIC-07
+- `"drive 10 meters"` → single `/mission/run` still **failed** undershoot (~2.83 m); use `/training/run` for success
 
 ### EPIC-07 — Training Loop / Script Optimizer _(Level A)_
 
@@ -155,9 +155,28 @@ modubot-ai/
 - Docker smoke: `pnpm docker:smoke`; ESLint web import boundaries; ai-lab optional
 - `"drive 10 meters"` → training often reaches **success in 2 runs** (baseline ~2.83 m → ~10 m)
 
+### EPIC-07.5 — Module-Aware Migration Prep
+
+**Status:** DONE — see [reports/EPIC-07.5.md](./reports/EPIC-07.5.md)
+
+Migration epic between EPIC-07 and EPIC-08. **Did not rewrite EPIC-07.** Added compatibility layer and instruction-oriented terminology for module-aware patching and AI-ready controller boundary.
+
+| Stream | Focus                                                                                                                  |
+| ------ | ---------------------------------------------------------------------------------------------------------------------- |
+| A      | Architecture migration notes — [architecture-migration-epic-07.5.md](./architecture-migration-epic-07.5.md) (**DONE**) |
+| B      | Instruction terminology & compatibility — `packages/training/src/instruction/` (**DONE**)                              |
+| C      | Module capability audit — [module-capability-audit-epic-07.5.md](./module-capability-audit-epic-07.5.md) (**DONE**)    |
+| D      | Training patch abstraction — `InstructionPatchStrategy` (**DONE**)                                                     |
+| E      | API response compatibility — additive `/training/run` fields (**DONE**)                                                |
+| F      | Web copy / UX migration — instruction-oriented labels (**DONE**)                                                       |
+| G      | DevOps / regression safety — `epic07Anchor` tests + docker smoke (**DONE**)                                            |
+| H      | Final QA & completion report (**DONE**)                                                                                |
+
+**Regression contract preserved:** `POST /mission/run`, `POST /training/run`, duration-only heuristic, 2 runs, `durationMs` 14 000 → 49 427, best actual ≈ 9.999 m.
+
 ### EPIC-08 — Local AI Controller _(Level B)_
 
-- Python/PyTorch service (`services/controller/`)
+- Python/PyTorch service (`services/controller/`) — **optional** patch strategy alongside EPIC-07 heuristic
 - **Module-aware** controller API: robot modules, capabilities, constraints in input
 - **Multi-head policy**: first head **Motor Duration**; architecture allows future heads (speed, camera, manipulator, …)
 - Output: `InstructionPatch`, not raw script; PPO via Stable-Baselines3 or TorchRL
@@ -216,10 +235,11 @@ Implementation summaries for finished epics:
 - [reports/epic-05-parser-compiler.md](./reports/epic-05-parser-compiler.md) — Parser & Compiler (Streams A–I)
 - [reports/EPIC-06.md](./reports/EPIC-06.md) — Simulation Runner API & Runtime Web UI (Streams A–G)
 - [reports/EPIC-07.md](./reports/EPIC-07.md) — Training Loop / Script Optimizer (Streams A–G)
+- [reports/EPIC-07.5.md](./reports/EPIC-07.5.md) — Module-Aware Migration Prep (Streams A–H)
 
 ## Related Documents
 
-- [ai-architecture.md](./ai-architecture.md) — two-layer AI decision and maturity levels
+- [architecture-migration-epic-07.5.md](./architecture-migration-epic-07.5.md) — EPIC-07.5 migration prep
 - [mvp-scope.md](./mvp-scope.md)
 - [architecture.md](./architecture.md)
 - [devops-architecture.md](./devops-architecture.md)

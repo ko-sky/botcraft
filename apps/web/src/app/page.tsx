@@ -39,6 +39,13 @@ export default function HomePage() {
               <p className="panel__body mono-inline">POST /training/run</p>
             </div>
             <div>
+              <p className="panel__label">Instruction updates</p>
+              <p className="panel__body">
+                Training applies heuristic patches to motor instructions, validates each candidate,
+                and keeps the best known result. Local AI arrives in EPIC-08.
+              </p>
+            </div>
+            <div>
               <p className="panel__label">Execution boundary</p>
               <p className="panel__body">
                 API only — web does not run compiler or simulation locally.

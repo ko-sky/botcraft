@@ -1,7 +1,17 @@
 import { moduleScriptSchema } from "@modubot/dsl";
 import { z } from "zod";
 
+import { instructionPatchSchema } from "./instructionPatchView.js";
+import { instructionPatchSourceSchema } from "./instructionPatchView.js";
 import { trainingSessionSchema, trainingSessionStatusSchema } from "./session.js";
+
+export const trainingLoopStrategySchema = z.object({
+  strategyId: z.string().min(1),
+  patchSource: instructionPatchSourceSchema,
+  description: z.string().min(1),
+});
+
+export type TrainingLoopStrategy = z.infer<typeof trainingLoopStrategySchema>;
 
 export const trainingLoopStopReasonSchema = z.enum([
   "success",
@@ -21,6 +31,10 @@ export const trainingLoopResultSchema = z.object({
   finalStatus: trainingSessionStatusSchema,
   stopReason: trainingLoopStopReasonSchema,
   stopMessage: z.string().min(1),
+  /** Patch strategy used for this session (Stream E). */
+  trainingStrategy: trainingLoopStrategySchema,
+  /** Instruction patches successfully applied between runs (Stream E). */
+  appliedInstructionPatches: z.array(instructionPatchSchema),
 });
 
 export type TrainingLoopResult = z.infer<typeof trainingLoopResultSchema>;

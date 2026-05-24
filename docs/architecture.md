@@ -1,12 +1,183 @@
 # ModuBot AI — System Architecture
 
-> **EPIC-00.2** · Pipeline and boundaries · Last updated: 2026-05-23
+> **EPIC-00.2** · Pipeline and boundaries · Last updated: 2026-05-24  
+> **Scope update:** instruction-centric modular robot architecture (see §System Vision)  
+> **Migration:** [architecture-migration-epic-07.5.md](./architecture-migration-epic-07.5.md) — EPIC-07.5 prep before EPIC-08
+
+## System Vision
+
+ModuBot AI is **not** a system that merely tunes `durationMs` for two motors. It is a system of **updatable instructions for a modular robot**.
+
+The current two-motor car (`simple_car_v1`) is the **first educational case**. The architecture must be ready for future modules: cameras, sensors, gyroscope, manipulator, gripper, legs, drill, magnet, solar panel, and other actuators and observers.
+
+AI does **not** control the robot directly. AI **proposes instruction updates** for specific modules. The backend validates, simulation proves, and only then does the robot execute.
 
 ## Design Principle
 
 ModuBot separates **intent extraction** from **robot execution**. Natural language and LLMs operate only at the mission layer. All robot behavior is produced by deterministic compilation, validation, and simulation.
 
 **EPIC-02** fixed domain contracts only — it did not implement AI parser, simulation runner, training loop, or optimizer. That deferral is intentional: AI layers land **after** deterministic sim, DSL, and compiler (see [ai-architecture.md](./ai-architecture.md)).
+
+## Canonical Architectural Principle
+
+```
+AI proposes.
+Backend validates.
+Simulation proves.
+Robot executes only validated instructions.
+```
+
+By layer:
+
+| Layer             | Responsibility                                              |
+| ----------------- | ----------------------------------------------------------- |
+| **AI Controller** | Proposes instruction updates (patches), never raw execution |
+| **Backend**       | Applies updates safely; validates constraints               |
+| **Simulation**    | Checks physical outcome                                     |
+| **Robot modules** | Execute only validated commands                             |
+
+AI **must not**:
+
+- Generate arbitrary executable code
+- Bypass DSL validation
+- Execute commands directly
+- Create actions for modules that are not installed
+- Violate physical constraints of modules
+
+## Modular Robot Model
+
+The robot is a **set of modules**, not a fixed car. Each module is described by three aspects — the foundation of a future **capability graph**:
+
+| Aspect          | Question answered   | Example (motor)                    |
+| --------------- | ------------------- | ---------------------------------- |
+| **Actuation**   | What can it do?     | rotate, stop                       |
+| **Observation** | What can it report? | _(none in MVP motors)_             |
+| **Constraints** | What limits apply?  | max speed, max power, duration cap |
+
+Future module examples:
+
+| Module      | Actuation         | Observation            | Constraints              |
+| ----------- | ----------------- | ---------------------- | ------------------------ |
+| Camera      | scan, track       | objects in view        | FOV, range               |
+| Gyroscope   | —                 | orientation, stability | sample rate              |
+| Manipulator | reach, grab, lift | reach status           | payload limit, workspace |
+| Battery     | supply energy     | remaining charge       | capacity                 |
+| Gripper     | open, close, grip | grip force             | max force                |
+
+MVP implements only `left_motor`, `right_motor`, and `battery`. Domain schemas and validation already target **per-module** commands; the architecture extends to additional module types without changing the core principle.
+
+## Instruction System
+
+### ModuleScript _(current executable form — preserved)_
+
+`ModuleScript` is the **first simple instruction format** — a flat list of per-module commands. It remains the **executable artifact** through EPIC-07.5 and EPIC-08 MVP.
+
+In migration terminology (EPIC-07.5), a validated `ModuleScript` is an **instruction candidate**. EPIC-07’s `/training/run` loop produces versioned candidates per run and selects a `bestRun` — without yet adopting a separate Instruction Plan runtime.
+
+**Do not remove or replace `ModuleScript` during EPIC-07.5 / EPIC-08 prep.** New layers wrap and patch it; simulation still consumes validated `ModuleScript` only.
+
+### Instruction Plan _(architectural target — not EPIC-07 execution format)_
+
+An **Instruction Plan** is not just a command list. It is a **future versioned plan for controlling robot modules** with:
+
+- Multiple modules
+- Parallel and sequential actions
+- Parameter updates per module
+- Change history
+- Validation after each change
+- Version comparison and best-version selection
+
+AI is **not required** to regenerate a full plan each time. AI may propose an **Instruction Patch** against the current plan.
+
+### Instruction Patch _(primary AI output)_
+
+The AI output is **not** a ready-to-run script. It is a **bounded change proposal**:
+
+- For module X, change parameter Y
+- For module X, add or refine action Z
+- For module X, change timing / ordering
+
+Backend then:
+
+1. Applies the patch
+2. Checks admissibility (modules exist, ops allowed, constraints)
+3. Creates a new instruction version
+4. Runs simulation
+5. Persists the result
+
+This preserves engineering control. See [domain-model.md](./domain-model.md) for entity shapes.
+
+### Instruction Version Lifecycle
+
+Each instruction version has a lifecycle state:
+
+| State        | Meaning                               |
+| ------------ | ------------------------------------- |
+| `draft`      | Created, not yet validated            |
+| `candidate`  | Patch applied, pending validation     |
+| `validated`  | Passed static validator               |
+| `simulated`  | Simulation completed                  |
+| `best_known` | Selected best version for the mission |
+| `rejected`   | Failed validation or simulation       |
+| `archived`   | Superseded or explicitly retired      |
+
+Provenance (why this version exists):
+
+| Origin                    | Epic / component |
+| ------------------------- | ---------------- |
+| Initial compiler output   | EPIC-05          |
+| Heuristic optimizer patch | EPIC-07          |
+| AI controller patch       | EPIC-08          |
+| Manual correction         | UI / operator    |
+| LLM critic suggestion     | EPIC-09          |
+
+The system must answer: which run produced this version, which patch was applied, whether validation passed, simulation outcome, and why it became `best_known`. **EPIC-07 (DONE)** delivers in-memory run history, `bestRun` selection, and script diff in the web UI — this evolves into the full **instruction versioning pattern** with persistence and lifecycle states (EPIC-11).
+
+## Open-Loop vs Closed-Loop
+
+Two execution modes must be distinguished architecturally:
+
+### Open-loop _(current MVP)_
+
+Instruction is computed upfront and executed **without feedback during motion**.
+
+Example: drive 10 meters with fixed motor durations.
+
+### Closed-loop _(future-ready contracts)_
+
+Instruction may be **updated or switched** based on observations during execution.
+
+Future examples:
+
+- Camera sees obstacle → adjust movement
+- Gyroscope reports instability → reduce speed
+- Beacon not found → widen camera scan
+- Manipulator out of reach → drive closer
+- Low battery → switch to economical scenario
+
+EPIC-08 does **not** need full closed-loop implementation, but its contracts (module-aware patches, observation hooks, versioned plans) must **not block** this mode. See §Observations and Feedback Loop below.
+
+## Observations and Feedback Loop
+
+Current MVP is open-loop: no mid-run feedback. Future architecture supports **observations** from modules:
+
+| Source      | Example observation |
+| ----------- | ------------------- |
+| Camera      | beacon visible      |
+| Sensor      | obstacle detected   |
+| Gyroscope   | instability         |
+| Battery     | low charge          |
+| Manipulator | target out of reach |
+
+Future control loop:
+
+```
+instruction → simulation → telemetry + observations
+       ↑                              ↓
+       └── controller ← instruction patch ←──┘
+```
+
+AI controller and instruction runtime must be able to consume observations when proposing patches. MVP schemas reserve extension points; observation types are defined in [domain-model.md](./domain-model.md).
 
 ## Two-Layer AI _(planned)_
 
@@ -15,14 +186,53 @@ ModuBot uses **two distinct AI roles**, not one monolithic model:
 | Layer                    | Technology                            | Role                                                                   |
 | ------------------------ | ------------------------------------- | ---------------------------------------------------------------------- |
 | **Engineering LLM**      | Ollama (`qwen3-coder-next` / `qwen3`) | Parse missions, diagnose failures, propose constrained patch rationale |
-| **Trainable controller** | Python + PyTorch policy network       | Learn script parameters from simulation reward; update weights         |
+| **Trainable controller** | Python + PyTorch policy network       | Propose instruction patches from simulation reward; update weights     |
 
 ```
-LLM thinks and explains.  Controller learns.  Simulator verifies.  Validator prevents cheating.
-Final output → validated ModuleScript (per-module instructions).
+LLM thinks and explains.  Controller proposes patches.  Simulator verifies.  Validator prevents cheating.
+Final output → validated instruction (ModuleScript today; Instruction Plan + version history tomorrow).
 ```
 
-Maturity path: **Level A** heuristic optimizer (EPIC-07) → **Level B** policy model (EPIC-08) → **Level C** LLM + RL together (EPIC-09). Full specification: [ai-architecture.md](./ai-architecture.md).
+Maturity path: **Level A** heuristic optimizer (**EPIC-07 — DONE**) → **Level B** module-aware policy (EPIC-08) → **Level C** LLM + RL together (EPIC-09). Full specification: [ai-architecture.md](./ai-architecture.md).
+
+## Layer Architecture
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  Mission layer: Parser → MissionIntent                          │
+├─────────────────────────────────────────────────────────────────┤
+│  Compilation: Mission Compiler → initial instruction            │
+├─────────────────────────────────────────────────────────────────┤
+│  Instruction Runtime (roadmap)                                  │
+│    · current plan version · apply patches · version history     │
+│    · telemetry + observations · best_known selection            │
+├─────────────────────────────────────────────────────────────────┤
+│  Static Validator → Simulation Runtime → Scoring                │
+├─────────────────────────────────────────────────────────────────┤
+│  AI: Optimizer (L7) / Controller (L8) / LLM Critic (L9)       │
+│    → Instruction Patch proposals (not direct execution)         │
+└─────────────────────────────────────────────────────────────────┘
+                              ↓
+                    Robot modules (execute validated only)
+```
+
+### Instruction Runtime _(roadmap layer)_
+
+A dedicated layer between DSL / compiler / training and simulation runtime:
+
+| Responsibility            | Description                                      |
+| ------------------------- | ------------------------------------------------ |
+| Hold current plan version | Single source of truth for active instruction    |
+| Apply instruction patches | Merge AI/optimizer proposals safely              |
+| Module compatibility      | Reject patches for missing or wrong module types |
+| Create new versions       | Immutable version chain with provenance          |
+| Collect telemetry + obs   | Feed controller and history UI                   |
+| Compare versions          | Diff and score across runs                       |
+| Mark `best_known`         | Select winning plan for mission                  |
+
+First implementation: **EPIC-07 (DONE)** — `@modubot/training` (`runTrainingLoop`, `patchModuleScriptFromMetrics`, `POST /training/run`, web training UI). Formal Instruction Runtime package with lifecycle states and persistence: EPIC-11+.
+
+## End-to-End Pipeline
 
 ```
 User Command
@@ -33,24 +243,43 @@ MissionIntent           ← validated structured intent
       ↓
 Mission Compiler
       ↓
-ModuleCommandScript     ← per-module motor commands
+ModuleScript / Instruction Plan v1   ← per-module commands (MVP: ModuleScript)
       ↓
 Static Validator
       ↓
 Simulation Runtime
       ↓
-Telemetry Collector
+Telemetry Collector (+ Observations future)
       ↓
 Scoring Engine
       ↓
-Script Optimizer (EPIC-07)  ← Level A: heuristic param mutation
+Instruction Patch proposal
       ↓
-Trainable Controller (EPIC-08) ← Level B: PyTorch policy weights
+Script Optimizer (EPIC-07 — DONE)  ← Level A: heuristic duration patch
+      ↓
+Trainable Controller (EPIC-08) ← Level B: module-aware policy heads
       ↓
 Engineering LLM Critic (EPIC-09) ← Level C: rationale + NL assist
       ↓
-Improved ModuleScript
+New instruction version → validate → simulate → history
 ```
+
+Training loop (all levels):
+
+```
+for run in 1..N:
+  patch = controller.propose(history, observations?)   # Instruction Patch, not raw script
+  plan' = runtime.applyPatch(currentPlan, patch)       # EPIC-07: patchModuleScriptFromMetrics in @modubot/training
+  validate(plan')
+  result = simulate(plan')
+  score = score(result)
+  history.append(TrainingRun)
+  runtime.recordVersion(plan', patch, result, score)
+  optional: LLM critique (EPIC-09) — rationale only
+return best_known plan
+```
+
+---
 
 ## Pipeline Stages
 
@@ -100,18 +329,15 @@ All parser output is treated as **untrusted** until the API validates it with Zo
 
 ### 3. Mission Compiler
 
-|            |                                    |
-| ---------- | ---------------------------------- |
-| **Input**  | `MissionIntent`, `RobotDefinition` |
-| **Output** | `ModuleScript`                     |
-| **Owner**  | API / `packages/dsl`               |
+|            |                                              |
+| ---------- | -------------------------------------------- |
+| **Input**  | `MissionIntent`, `RobotDefinition`           |
+| **Output** | `ModuleScript` (initial instruction version) |
+| **Owner**  | API / `packages/dsl`                         |
 
 The compiler converts high-level mission intent into commands for **installed modules only**.
 
-For MVP-0, the only actuators are:
-
-- `left_motor`
-- `right_motor`
+For MVP-0, the only actuators are `left_motor` and `right_motor`. This is the **first case** of module-specific compilation, not the architectural ceiling.
 
 Example compilation strategy for `drive_distance` forward:
 
@@ -177,7 +403,7 @@ See [simulation-assumptions.md](./simulation-assumptions.md).
 
 Each point records: `timeMs`, `x`, `y`, `headingRad`, `velocityMps`, `batteryRemainingWh`, `distanceTravelledMeters`.
 
-Telemetry is stored with the run for replay and scoring.
+Telemetry is stored with the run for replay and scoring. Future: module **observations** attached to runs for closed-loop and controller input.
 
 ---
 
@@ -199,34 +425,43 @@ success if:
 score = f(distance error, duration, battery used)
 ```
 
-Exact formula defined in EPIC-07. MVP baseline: binary pass/fail plus `errorMeters`.
+Exact formula in `@modubot/training` (EPIC-07): tier-based score — success runs rank above failed; among successes, lower |error| wins.
 
 ---
 
-### 8. Script Optimizer _(EPIC-07 — Level A)_
+### 8. Script Optimizer _(EPIC-07 — Level A, **DONE**)_
 
-|            |                                               |
-| ---------- | --------------------------------------------- |
-| **Input**  | `TrainingRun[]`, `MissionIntent`, constraints |
-| **Output** | Mutated `ModuleScript`, run history           |
-| **Owner**  | API / `packages/training`                     |
+|            |                                                |
+| ---------- | ---------------------------------------------- |
+| **Input**  | `TrainingRun[]`, `MissionIntent`, constraints  |
+| **Output** | Patched `ModuleScript`, run history, `bestRun` |
+| **Owner**  | `@modubot/training`; `POST /training/run`      |
+| **Report** | [reports/EPIC-07.md](./reports/EPIC-07.md)     |
 
-Heuristic optimizer — **no neural weights**. Proves the training pipeline:
+**Implemented (Level A):** deterministic duration-only heuristic — no neural weights.
 
-- Undershoot → increase `durationMs` or `speed` (within bounds)
-- Overshoot → decrease `durationMs` or `speed`
+- `patchModuleScriptFromMetrics()` — proportional `durationMs` scale from undershoot/overshoot (clamped)
+- `runTrainingLoop()` — simulate → score → patch → validate → repeat; stop on success or `maxRuns`
+- `selectBestRun()` — success → min |error| → battery → duration
+- Web: run history, ★ best run, script diff (`TrainingResultsPanel`)
 
-Mutates **only allowed command parameters** (`speed`, `durationMs`). Does not invent hardware or new module types.
+Does not patch `speed` (deferred to EPIC-08). Does not persist sessions (EPIC-11). `"drive 10 meters"` typically reaches target in **2 runs** (14 000 ms → ~49 420 ms).
 
-### 9. Trainable Controller _(EPIC-08 — Level B)_
+### 9. Trainable Controller _(EPIC-08 — Level B, after EPIC-07.5)_
 
-|            |                                                         |
-| ---------- | ------------------------------------------------------- |
-| **Input**  | Telemetry summary, mission target, previous script      |
-| **Output** | Parameter deltas → validated `ModuleScript`             |
-| **Owner**  | Python/PyTorch service; API orchestrates via `training` |
+|            |                                                                                                     |
+| ---------- | --------------------------------------------------------------------------------------------------- |
+| **Input**  | Telemetry summary, mission target, robot module graph, instruction candidate, optional observations |
+| **Output** | Proposed instruction patch → backend apply → validated candidate                                    |
+| **Owner**  | Python/PyTorch service; API orchestrates via `training`                                             |
 
-Small **policy network** trained on simulation episodes (PPO via Stable-Baselines3 or TorchRL). This is where **weight updates** happen — not in the LLM.
+**Optional patch strategy** — does **not** replace EPIC-07 heuristic. Default `/training/run` uses heuristic duration patching until AI strategy is explicitly selected and controller service is available.
+
+**Module-aware** policy: understands installed modules, capabilities, and constraints; proposes patches **only for existing modules**. **DSL validation remains mandatory** after every AI-proposed patch.
+
+**Multi-head policy architecture:** first head **Motor Duration** (same physical effect as EPIC-07 heuristic, learned weights). Future heads: speed, camera, manipulator, etc. See [ai-architecture.md](./ai-architecture.md) and [architecture-migration-epic-07.5.md](./architecture-migration-epic-07.5.md).
+
+Weight updates happen in the controller service — not in the LLM. Simulation and validator stay in the API/training loop.
 
 ### 10. Engineering LLM Critic _(EPIC-09 — Level C)_
 
@@ -237,19 +472,6 @@ Small **policy network** trained on simulation episodes (PPO via Stable-Baseline
 | **Owner**  | Ollama (+ optional n8n); API validates all structured output |
 
 LLM explains failures and suggests **high-level strategy**. Parameter learning remains with the controller (EPIC-08) or heuristic optimizer (EPIC-07).
-
-Training loop (all levels):
-
-```
-for run in 1..N:
-  script = optimizer.propose(previous runs)   # EPIC-07 heuristic and/or EPIC-08 policy
-  validate(script)                            # static validator — always
-  result = simulate(script)
-  score = score(result)
-  history.append(TrainingRun)
-  optional: LLM critique (EPIC-09) — rationale only
-return best script
-```
 
 ---
 
@@ -263,16 +485,16 @@ return best script
          ┌───────────┼───────────┐
          ▼           ▼           ▼
     sim / dsl   n8n ──▶ ollama   training
-                (EPIC-09)        (orchestration)
+                (EPIC-09)        (orchestration + instruction versions)
 ```
 
-| Service        | Responsibility                                                        |
-| -------------- | --------------------------------------------------------------------- |
-| **web**        | UI only; calls API                                                    |
-| **api**        | Schemas, validation, compiler, simulation, scoring, training loop     |
-| **controller** | _(EPIC-08)_ Policy network; proposes param updates from reward        |
-| **n8n**        | _(EPIC-09)_ LLM workflow orchestration; never bypasses API validation |
-| **ollama**     | _(EPIC-09)_ Local LLM inference (`qwen3-coder-next` / `qwen3`)        |
+| Service        | Responsibility                                                                       |
+| -------------- | ------------------------------------------------------------------------------------ |
+| **web**        | UI only; calls API                                                                   |
+| **api**        | Schemas, validation, compiler, simulation, scoring, `POST /training/run`, patch loop |
+| **controller** | _(EPIC-08)_ Module-aware policy; proposes instruction patches                        |
+| **n8n**        | _(EPIC-09)_ LLM workflow orchestration; never bypasses API validation                |
+| **ollama**     | _(EPIC-09)_ Local LLM inference (`qwen3-coder-next` / `qwen3`)                       |
 
 See [devops-architecture.md](./devops-architecture.md), [n8n-integration.md](./n8n-integration.md), [local-llm-strategy.md](./local-llm-strategy.md).
 
@@ -291,28 +513,35 @@ By restricting the parser to `MissionIntent`, we keep:
 - **Safety** — static validation catches bad scripts before execution
 - **Optimizability** — training loop searches a bounded parameter space
 - **Portfolio clarity** — clean separation of AI assist vs. engineering core
+- **Modularity** — instruction patches target declared modules only
 
 ## Data Flow Example (Drive 10 m)
 
-Initial compile (naive script — expected to undershoot until optimizer):
+Single mission run (baseline compile — expected to undershoot):
 
 ```
-"Drive 10 meters"
-  → MissionIntent { type: drive_distance, direction: forward, distanceMeters: 10, toleranceMeters: 0.2 }
-  → ModuleScript { left_motor ROTATE 0.7 14000ms, right_motor ROTATE 0.7 14000ms }
-  → ValidationResult { ok: true }
-  → Run #1: actual 8.6 m, score 62
-  → Optimizer patch: durationMs 14000 → 15300
-  → Run #2: actual 9.7 m, score 88
-  → Run #3: actual 10.04 m, score 99, status: success
+POST /mission/run "Drive 10 meters"
+  → actual ~2.832 m, missionStatus: failed
+```
+
+Training loop (EPIC-07 — instruction patch pipeline):
+
+```
+POST /training/run "Drive 10 meters"
+  → Run #0: ModuleScript v0 { durationMs: 14000 }, actual ~2.832 m
+  → ScriptPatch: durationMs scaled ~3.53× on both motors
+  → Run #1: durationMs ~49420, actual ~9.999 m, score success, stopReason: success
+  → bestRun: run #1
 ```
 
 Example files: [examples/missions/drive-10m.json](../examples/missions/drive-10m.json), [examples/scripts/drive-10m-initial-script.json](../examples/scripts/drive-10m-initial-script.json).
 
 ## Related Documents
 
-- [ai-architecture.md](./ai-architecture.md) — two-layer AI decision, maturity levels, roadmap mapping
-- [domain-model.md](./domain-model.md)
-- [mvp-scope.md](./mvp-scope.md)
+- [architecture-migration-epic-07.5.md](./architecture-migration-epic-07.5.md) — EPIC-07 → EPIC-08 migration
+- [module-capability-audit-epic-07.5.md](./module-capability-audit-epic-07.5.md) — Stream C capability audit
+- [ai-architecture.md](./ai-architecture.md) — two-layer AI, instruction patches, multi-head policy
+- [domain-model.md](./domain-model.md) — InstructionPlan, InstructionPatch, module capabilities, versioning
+- [reports/EPIC-07.md](./reports/EPIC-07.md) — training loop (Level A, DONE)
 - [development-plan.md](./development-plan.md)
 - [local-llm-strategy.md](./local-llm-strategy.md)

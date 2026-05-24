@@ -16,7 +16,7 @@ export function applyDurationPatchToScript(params: {
 }): { patchedScript: ModuleScript; patches: ScriptPatch[] } {
   const patches: ScriptPatch[] = [];
 
-  const patchedCommands = params.script.commands.map((command) => {
+  const patchedCommands = params.script.commands.map((command, commandIndex) => {
     if (command.op !== "ROTATE") {
       return command;
     }
@@ -27,6 +27,7 @@ export function applyDurationPatchToScript(params: {
       patches.push({
         axis: "durationMs",
         moduleId: command.moduleId,
+        commandIndex,
         previousValue: command.durationMs,
         nextValue: nextDurationMs,
         scaleFactor: params.scaleFactor,

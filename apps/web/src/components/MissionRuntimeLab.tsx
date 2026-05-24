@@ -205,8 +205,8 @@ export function MissionRuntimeLab() {
       <section className="panel panel--runtime-mission">
         <h2 className="panel__title">Mission Input</h2>
         <p className="panel__body panel__body--muted">
-          Enter a drive-distance command. Run a single pipeline or deterministic training via the
-          API.
+          Enter a drive-distance command. Run a single pipeline or a training loop that updates
+          instructions via bounded patches.
         </p>
         <label className="runtime-field">
           <span className="runtime-field__label">Mission text</span>
@@ -257,7 +257,7 @@ export function MissionRuntimeLab() {
         ) : null}
         {trainingState.kind === "loading" ? (
           <p className="runtime-status runtime-status--loading" aria-live="polite">
-            Running training loop for{" "}
+            Running instruction update loop for{" "}
             <span className="mono-inline">{trainingState.missionText}</span> (up to {maxRuns} runs)
           </p>
         ) : null}
@@ -286,7 +286,7 @@ export function MissionRuntimeLab() {
                 onClick={() => setActiveView("training")}
                 disabled={trainingData === undefined}
               >
-                Training best
+                Training best instruction
               </button>
             </div>
             <div className="runtime-track" aria-label="Distance snapshot">
@@ -306,7 +306,7 @@ export function MissionRuntimeLab() {
             <dl className="baseline-summary baseline-summary--compact">
               <div className="baseline-summary__row">
                 <dt>View</dt>
-                <dd>{viewportTraining ? "Training best" : "Single run"}</dd>
+                <dd>{viewportTraining ? "Training best instruction" : "Single run"}</dd>
               </div>
               <div className="baseline-summary__row">
                 <dt>Target</dt>
@@ -326,8 +326,8 @@ export function MissionRuntimeLab() {
           </>
         ) : (
           <p className="panel__body panel__body--muted">
-            Run a mission or training session to see target vs actual distance. Canvas replay
-            arrives in EPIC-10.
+            Run a mission or training session to see target vs actual distance. Training selects the
+            best known instruction after patches. Canvas replay arrives in EPIC-10.
           </p>
         )}
       </section>

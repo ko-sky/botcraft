@@ -3,9 +3,10 @@
 import { formatDurationMs, formatMeters, formatSignedMeters } from "../lib/formatters";
 import {
   buildScriptCommandDiff,
+  formatPatchSource,
   formatStopReason,
-  inferRunPatchNote,
   prettyPrintModuleScript,
+  resolveRunInstructionUpdateReason,
 } from "../lib/script-diff";
 import type { TrainingRunSuccessData } from "../lib/training-api";
 
@@ -21,15 +22,18 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
   const scriptDiff =
     data.bestScript !== null
       ? buildScriptCommandDiff(data.initialScript, data.bestScript)
-      : "No script change — best run used the initial compile.";
+      : "No instruction update — best run kept the initial compile.";
+
+  const patchSourceLabel = formatPatchSource(data.trainingStrategy.patchSource);
 
   return (
     <>
       <section className="panel panel--runtime-training-summary">
         <h2 className="panel__title">Training Summary</h2>
         <p className="domain-notice">
-          The optimizer did not magically solve the mission. It ran simulations, measured
-          undershoot, patched motor duration, re-ran, and kept the best physical result.
+          Training does not magically solve the mission. It simulates the current instruction,
+          measures undershoot or overshoot, applies a bounded patch to motor commands, re-runs, and
+          selects the best known instruction by physical result.
         </p>
         <div className="runtime-banner-row">
           <span
@@ -41,6 +45,9 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
           </span>
           <span className="runtime-badge runtime-badge--neutral">
             Stop: {formatStopReason(data.stopReason)}
+          </span>
+          <span className="runtime-badge runtime-badge--neutral">
+            Patch source: {patchSourceLabel}
           </span>
           {data.improvementSummary.reachedTarget ? (
             <span className="runtime-badge runtime-badge--success">Target reached</span>
@@ -57,6 +64,14 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
           <div className="baseline-summary__row">
             <dt>Runs</dt>
             <dd>{data.improvementSummary.runCount}</dd>
+          </div>
+          <div className="baseline-summary__row">
+            <dt>Patch strategy</dt>
+            <dd>
+              <span className="mono-inline">{data.trainingStrategy.id}</span>
+              {" — "}
+              {data.trainingStrategy.description}
+            </dd>
           </div>
           <div className="baseline-summary__row">
             <dt>Target</dt>
@@ -97,7 +112,7 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
           ) : null}
           {data.bestRun ? (
             <div className="baseline-summary__row">
-              <dt>Selection</dt>
+              <dt>Best known instruction</dt>
               <dd>{data.bestRun.selectionReason}</dd>
             </div>
           ) : null}
@@ -107,7 +122,7 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
       <section className="panel panel--runtime-training-history">
         <h2 className="panel__title">Run History</h2>
         <p className="panel__body panel__body--muted">
-          Each row is one simulation with the script version used at that step.
+          Each row is one simulation with the instruction version (ModuleScript) used at that step.
         </p>
         <div className="runtime-table-wrap">
           <table className="runtime-table">
@@ -120,7 +135,7 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
                 <th>|error| (m)</th>
                 <th>Score</th>
                 <th>Duration</th>
-                <th>Patch reason</th>
+                <th>Instruction update reason</th>
                 <th>Best</th>
               </tr>
             </thead>
@@ -128,6 +143,8 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
               {data.runs.map((run, index) => {
                 const previousRun = index > 0 ? data.runs[index - 1] : undefined;
                 const isBest = data.bestRun?.runId === run.runId;
+                const appliedPatch =
+                  index > 0 ? data.appliedInstructionPatches[index - 1] : undefined;
 
                 return (
                   <tr key={run.runId} className={isBest ? "runtime-table__row--best" : undefined}>
@@ -148,8 +165,8 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
                     <td>{formatMeters(run.metrics.absoluteDistanceErrorMeters)}</td>
                     <td className="mono-inline">{run.score.value.toLocaleString()}</td>
                     <td>{formatDurationMs(run.metrics.durationMs)}</td>
-                    <td>{inferRunPatchNote(run, previousRun)}</td>
-                    <td>{isBest ? "★ best" : "—"}</td>
+                    <td>{resolveRunInstructionUpdateReason(run, previousRun, appliedPatch)}</td>
+                    <td>{isBest ? "★ best known" : "—"}</td>
                   </tr>
                 );
               })}
@@ -159,17 +176,17 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
       </section>
 
       <section className="panel panel--runtime-training-best-script">
-        <h2 className="panel__title">Best Script</h2>
+        <h2 className="panel__title">Best Instruction</h2>
         <p className="panel__body panel__body--muted">
-          Initial compile vs best script after training patches.
+          Best known instruction after training patches — shown as ModuleScript (best script).
         </p>
-        <p className="panel__label">Initial pretty script</p>
+        <p className="panel__label">Initial instruction (pretty script)</p>
         <pre className="code-block">{data.prettyScript}</pre>
-        <p className="panel__label">Best pretty script</p>
+        <p className="panel__label">Best instruction (pretty script)</p>
         <pre className="code-block">{prettyPrintModuleScript(bestScript)}</pre>
         {bestRunRecord ? (
           <>
-            <p className="panel__label">Best run motor command</p>
+            <p className="panel__label">Best run module commands</p>
             <pre className="code-block code-block--compact">
               {JSON.stringify(bestRunRecord.script.commands, null, 2)}
             </pre>
@@ -178,8 +195,16 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
       </section>
 
       <section className="panel panel--runtime-training-diff">
-        <h2 className="panel__title">Script Diff</h2>
-        <p className="panel__body panel__body--muted">Initial → best parameter changes.</p>
+        <h2 className="panel__title">Instruction Patch</h2>
+        <p className="panel__body panel__body--muted">
+          Module-level parameter changes from initial instruction to best known instruction (script
+          diff view).
+        </p>
+        {data.lastInstructionPatch ? (
+          <p className="panel__body panel__body--muted">
+            Last patch ({patchSourceLabel}): {data.lastInstructionPatch.rationale}
+          </p>
+        ) : null}
         <pre className="code-block">{scriptDiff}</pre>
       </section>
 
@@ -187,7 +212,7 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
         <section className="panel panel--runtime-training-telemetry">
           <h2 className="panel__title">Telemetry Summary Preview</h2>
           <p className="panel__body panel__body--muted">
-            Aggregates from the best run — not a live replay.
+            Aggregates from the best known instruction run — not a live replay.
           </p>
           <dl className="baseline-summary">
             <div className="baseline-summary__row">

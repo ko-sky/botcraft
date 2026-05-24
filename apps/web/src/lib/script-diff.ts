@@ -10,6 +10,21 @@ export function prettyPrintModuleScript(script: ModuleScriptSummary): string {
     .join("\n");
 }
 
+export function formatPatchSource(
+  source: TrainingRunSuccessData["trainingStrategy"]["patchSource"],
+): string {
+  switch (source) {
+    case "heuristic_optimizer":
+      return "Heuristic optimizer";
+    case "ai_controller":
+      return "AI controller";
+    case "initial_compiler":
+      return "Initial compiler";
+    case "manual_correction":
+      return "Manual correction";
+  }
+}
+
 export function buildScriptCommandDiff(
   initial: ModuleScriptSummary,
   best: ModuleScriptSummary,
@@ -49,12 +64,13 @@ export function buildScriptCommandDiff(
   return lines.join("\n");
 }
 
+/** Fallback when API patch rationale is unavailable for a run row. */
 export function inferRunPatchNote(
   run: TrainingRunRecord,
   previousRun: TrainingRunRecord | undefined,
 ): string {
   if (run.runIndex === 0) {
-    return "Baseline compile — first simulation, no patch yet.";
+    return "Initial instruction from compiler — first simulation, no patch yet.";
   }
 
   if (previousRun === undefined) {
@@ -65,16 +81,33 @@ export function inferRunPatchNote(
   const currentDuration = run.script.commands[0]?.durationMs ?? 0;
 
   if (currentDuration === previousDuration) {
-    return run.reason ?? "Same motor duration as previous run.";
+    return run.reason ?? "Same instruction as previous run — no module-level change.";
   }
 
   const percent = Math.round(Math.abs(currentDuration / previousDuration - 1) * 100);
 
   if (currentDuration > previousDuration) {
-    return `Undershoot patch: motor duration increased by ${percent}%.`;
+    return `Undershoot update: motor duration increased by ${percent}%.`;
   }
 
-  return `Overshoot patch: motor duration decreased by ${percent}%.`;
+  return `Overshoot update: motor duration decreased by ${percent}%.`;
+}
+
+/** Prefer API instruction patch rationale; fall back to inferred script diff note. */
+export function resolveRunInstructionUpdateReason(
+  run: TrainingRunRecord,
+  previousRun: TrainingRunRecord | undefined,
+  appliedPatch?: TrainingRunSuccessData["appliedInstructionPatches"][number],
+): string {
+  if (run.runIndex === 0) {
+    return "Initial instruction from compiler — first simulation, no patch yet.";
+  }
+
+  if (appliedPatch !== undefined) {
+    return appliedPatch.rationale;
+  }
+
+  return inferRunPatchNote(run, previousRun);
 }
 
 export function formatStopReason(reason: TrainingRunSuccessData["stopReason"]): string {
@@ -84,7 +117,7 @@ export function formatStopReason(reason: TrainingRunSuccessData["stopReason"]): 
     case "max_runs_reached":
       return "Maximum training runs reached";
     case "patch_rejected":
-      return "Patch rejected by DSL validation";
+      return "Instruction patch rejected by DSL validation";
     case "no_improvement":
       return "No further improvement possible";
     case "simulation_error":

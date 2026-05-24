@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# EPIC-07 Stream F — Docker API smoke checks (diagnostic GETs + product POSTs).
+# EPIC-07 / EPIC-07.5 Stream G — Docker API smoke checks (diagnostic GETs + product POSTs).
 # Usage: infra/docker-smoke.sh [API_BASE_URL]
 # Default API_BASE_URL: http://localhost:4000
+# Prerequisite: docker compose -f infra/docker-compose.local.yml up --build -d  (web + api only)
 
 set -euo pipefail
 
@@ -103,6 +104,36 @@ if echo "$training" | grep -q '"runIndex":1'; then
   pass "POST /training/run includes patched run history"
 else
   fail "POST /training/run missing run history"
+fi
+
+if echo "$training" | grep -q '"runCount":2'; then
+  pass "POST /training/run EPIC-07 anchor — 2 runs"
+else
+  fail "POST /training/run expected runCount 2"
+fi
+
+if echo "$training" | grep -q '"initialActualDistanceMeters":2.832'; then
+  pass "POST /training/run EPIC-07 anchor — baseline initial ~2.832 m"
+else
+  fail "POST /training/run missing baseline initial actual distance"
+fi
+
+if echo "$training" | grep -q '"patchSource":"heuristic_optimizer"'; then
+  pass "POST /training/run migration anchor — heuristic patch source"
+else
+  fail "POST /training/run missing heuristic_optimizer patch source"
+fi
+
+if echo "$training" | grep -q '"durationMs":4942'; then
+  pass "POST /training/run EPIC-07 anchor — patched duration ~49427 ms"
+else
+  fail "POST /training/run missing patched duration marker (~49420 ms)"
+fi
+
+if echo "$training" | grep -q '"reason":"not_implemented"'; then
+  pass "POST /training/run migration anchor — localAi placeholder disabled"
+else
+  fail "POST /training/run missing localAi not_implemented placeholder"
 fi
 
 echo

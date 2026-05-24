@@ -105,6 +105,9 @@ describe("@modubot/training patchModuleScriptFromMetrics", () => {
     expect(result.validationResult.ok).toBe(true);
     expect(result.patchReason).toMatch(/^Undershoot: increased motor duration by \d+%\.$/);
     expect(result.patches).toHaveLength(2);
+    expect(result.patchSource).toBe("heuristic_optimizer");
+    expect(result.instructionPatch.source).toBe("heuristic_optimizer");
+    expect(result.instructionPatch.changes[0]?.commandIndex).toBe(0);
     expect(result.patchedScript.commands[0]?.durationMs).toBeGreaterThan(
       drive10mBaselineScript.commands[0]!.durationMs,
     );

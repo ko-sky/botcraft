@@ -12,6 +12,7 @@ Implementation progress reports for the ModuBot AI repository. Each file summari
 | [epic-05-parser-compiler.md](./epic-05-parser-compiler.md)       | Parser & Compiler                | **DONE** (Streams A–I)  |
 | [EPIC-06.md](./EPIC-06.md)                                       | Simulation Runner API & Web UI   | **DONE** (Streams A–G)  |
 | [EPIC-07.md](./EPIC-07.md)                                       | Training Loop / Script Optimizer | **DONE** (Streams A–G)  |
+| [EPIC-07.5.md](./EPIC-07.5.md)                                   | Module-Aware Migration Prep      | **DONE** (Streams A–H)  |
 
 ## Scope of this folder
 
@@ -28,6 +29,7 @@ EPIC-04  →  @modubot/dsl → sim/API integration → web DSL panel → CI/Dock
 EPIC-05  →  @modubot/compiler → sim smoke → /compiler/smoke → web panel → CI/Docker
 EPIC-06  →  product API routes → /mission/run → web runtime UI → Docker vertical slice → final QA
 EPIC-07  →  @modubot/training → /training/run → web training UI → docker:smoke → final QA
+EPIC-07.5 → instruction layer → patch strategies → API compat → web copy → regression anchor → EPIC-08 handoff
 ```
 
 ## Related documents

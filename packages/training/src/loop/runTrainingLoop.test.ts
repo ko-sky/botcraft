@@ -10,7 +10,9 @@ import {
 } from "../fixtures/drive10mBaseline.js";
 import { simpleCarV1RobotDefinition } from "../fixtures/simpleCarRobot.js";
 import { drive10mMissionIntent } from "@modubot/domain";
-import * as patchModule from "../patching/patchModuleScript.js";
+import * as patchStrategyModule from "../patching/strategy/driveDistanceDurationPatchStrategy.js";
+import { buildModuleScriptPatchResult } from "../patching/buildPatchResult.js";
+import { DRIVE_DISTANCE_DURATION_PATCH_STRATEGY_ID } from "../patching/constants.js";
 import { runTrainingLoop } from "./runTrainingLoop.js";
 
 function buildConfig(maxRuns = 5) {
@@ -142,19 +144,25 @@ describe("@modubot/training runTrainingLoop", () => {
   });
 
   it("stops safely when patch is rejected", async () => {
-    vi.spyOn(patchModule, "patchModuleScriptFromMetrics").mockReturnValueOnce({
-      status: "rejected",
-      strategyId: "drive_distance_duration_v1",
-      originalScript: drive10mBaselineScript,
-      patchedScript: drive10mBaselineScript,
-      patches: [],
-      patchReason: "Patch rejected: resulting script failed DSL validation.",
-      validationResult: {
-        ok: false,
+    vi.spyOn(
+      patchStrategyModule.driveDistanceDurationPatchStrategy,
+      "proposePatch",
+    ).mockReturnValueOnce(
+      buildModuleScriptPatchResult({
+        status: "rejected",
+        strategyId: DRIVE_DISTANCE_DURATION_PATCH_STRATEGY_ID,
+        patchSource: "heuristic_optimizer",
+        originalScript: drive10mBaselineScript,
+        patchedScript: drive10mBaselineScript,
+        patches: [],
+        patchReason: "Patch rejected: resulting script failed DSL validation.",
+        validationResult: {
+          ok: false,
+          issues: [{ code: "INVALID_DURATION", message: "durationMs must be greater than 0." }],
+        },
         issues: [{ code: "INVALID_DURATION", message: "durationMs must be greater than 0." }],
-      },
-      issues: [{ code: "INVALID_DURATION", message: "durationMs must be greater than 0." }],
-    });
+      }),
+    );
 
     const result = await runTrainingLoop({
       initialScript: drive10mBaselineScript,

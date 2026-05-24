@@ -75,6 +75,47 @@ export type TrainingRunSuccessData = {
   prettyScript: string;
   compileNotes: Array<{ code: string; message: string }>;
   strategy: { id: string; description: string };
+  trainingStrategy: {
+    id: string;
+    description: string;
+    patchSource: "initial_compiler" | "heuristic_optimizer" | "manual_correction" | "ai_controller";
+  };
+  instructionView: {
+    initialCandidate: {
+      script: ModuleScriptSummary;
+      versionLabel: string;
+      validationState: string;
+    };
+    versions: Array<{
+      versionId: string;
+      versionLabel: string;
+      runIndex: number;
+    }>;
+    bestKnown: {
+      selectedRunId: string;
+      runIndex: number;
+      selectionReason: string;
+    } | null;
+  };
+  appliedInstructionPatches: Array<{
+    source: string;
+    strategyId: string;
+    rationale: string;
+    status: string;
+    validationState: string;
+    changes: Array<{
+      moduleId: string;
+      field: string;
+      previousValue: number;
+      nextValue: number;
+    }>;
+  }>;
+  lastInstructionPatch: TrainingRunSuccessData["appliedInstructionPatches"][number] | null;
+  localAi: {
+    enabled: false;
+    available: false;
+    reason: "not_implemented" | "not_configured";
+  };
 };
 
 export type TrainingRunSuccessResponse = {

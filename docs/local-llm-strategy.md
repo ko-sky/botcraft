@@ -1,6 +1,6 @@
 # ModuBot AI — Local LLM Strategy
 
-> **EPIC-00.12** · Engineering LLM layer (Layer 1 of two-layer AI) · Last updated: 2026-05-23
+> **EPIC-00.12** · Engineering LLM layer (Layer 1 of two-layer AI) · Last updated: 2026-05-24
 
 ## Two-Layer AI Overview
 
@@ -33,18 +33,18 @@ Local LLM (Ollama) ──draft──▶ MissionIntentDraft
                               Compiler → Validator → Sim
 ```
 
-Same pattern applies to script critique and optimizer suggestions.
+Same pattern applies to instruction critique and patch suggestions. LLM proposes **Instruction Patch** rationale; backend validates and applies.
 
 ## Allowed LLM Tasks
 
-| Task                           | Input                                      | Output                        | Consumer                                                          |
-| ------------------------------ | ------------------------------------------ | ----------------------------- | ----------------------------------------------------------------- |
-| **MissionIntent draft**        | `missionText`                              | Structured intent JSON        | API parser endpoint                                               |
-| **Instruction generation**     | Domain context, script, result             | UI / README text              | Web UI                                                            |
-| **Failed-run explanation**     | Mission, script, result, telemetry summary | Human-readable diagnosis      | Web UI                                                            |
-| **Script critique**            | Failed run context                         | Constrained patch suggestions | Optimizer (via API)                                               |
-| **Optimizer patch suggestion** | Training history                           | `{ field, suggestedValue }[]` | EPIC-07 heuristic and/or EPIC-08 policy; LLM rationale in EPIC-09 |
-| **Demo text generation**       | Training session                           | Markdown report snippet       | GitHub README / export                                            |
+| Task                             | Input                                      | Output                                                    | Consumer                                |
+| -------------------------------- | ------------------------------------------ | --------------------------------------------------------- | --------------------------------------- |
+| **MissionIntent draft**          | `missionText`                              | Structured intent JSON                                    | API parser endpoint                     |
+| **Instruction generation**       | Domain context, script, result             | UI / README text                                          | Web UI                                  |
+| **Failed-run explanation**       | Mission, script, result, telemetry summary | Human-readable diagnosis                                  | Web UI                                  |
+| **Script critique**              | Failed run context                         | Constrained patch suggestions                             | Optimizer (via API)                     |
+| **Instruction patch suggestion** | Training history, failed run context       | Constrained `InstructionPatch` or `ScriptPatchSuggestion` | EPIC-07/08 apply; EPIC-09 LLM rationale |
+| **Demo text generation**         | Training session                           | Markdown report snippet                                   | GitHub README / export                  |
 
 All structured outputs must conform to predefined JSON schemas validated by the API.
 
@@ -52,15 +52,15 @@ All structured outputs must conform to predefined JSON schemas validated by the 
 
 Local LLM **must not**:
 
-| Forbidden                        | Reason                                          |
-| -------------------------------- | ----------------------------------------------- |
-| Directly execute robot commands  | Bypasses compiler and validator                 |
-| Mutate simulation state          | Non-deterministic, untestable                   |
-| Create unknown modules           | Hardware is fixed in MVP                        |
-| Output arbitrary executable code | No generated JavaScript control                 |
-| Skip validation                  | Security and correctness boundary               |
-| Replace trainable controller     | Weight updates belong to EPIC-08 PyTorch policy |
-| Replace heuristic optimizer      | EPIC-07 proves pipeline before neural training  |
+| Forbidden                        | Reason                                                          |
+| -------------------------------- | --------------------------------------------------------------- |
+| Directly execute robot commands  | Bypasses compiler and validator                                 |
+| Mutate simulation state          | Non-deterministic, untestable                                   |
+| Create unknown modules           | Hardware is fixed in MVP; patches target installed modules only |
+| Output arbitrary executable code | No generated JavaScript control                                 |
+| Skip validation                  | Security and correctness boundary                               |
+| Replace trainable controller     | Weight updates belong to EPIC-08 PyTorch policy                 |
+| Replace heuristic optimizer      | EPIC-07 proves pipeline before neural training                  |
 
 If an LLM returns invalid data, the API rejects it and surfaces an error to the UI (or falls back to rule-based parser).
 

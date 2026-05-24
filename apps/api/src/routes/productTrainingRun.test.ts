@@ -49,6 +49,14 @@ describe("@modubot/api product training run", () => {
         bestActualDistanceMeters: number;
         bestErrorMeters: number;
         prettyScript: string;
+        trainingStrategy: {
+          id: string;
+          patchSource: string;
+        };
+        appliedInstructionPatches: Array<{ source: string; rationale: string }>;
+        lastInstructionPatch: { source: string; rationale: string } | null;
+        instructionView: { versions: unknown[] };
+        localAi: { enabled: false; available: false; reason: string };
       };
     }>();
 
@@ -66,6 +74,21 @@ describe("@modubot/api product training run", () => {
     expect(body.data.bestRun).not.toBeNull();
     expect(body.data.bestScript).not.toBeNull();
     expect(body.data.prettyScript).toContain("left_motor.rotate(");
+
+    expect(body.data.trainingStrategy).toEqual(
+      expect.objectContaining({
+        id: "drive_distance_duration_v1",
+        patchSource: "heuristic_optimizer",
+      }),
+    );
+    expect(body.data.appliedInstructionPatches.length).toBeGreaterThanOrEqual(1);
+    expect(body.data.lastInstructionPatch?.source).toBe("heuristic_optimizer");
+    expect(body.data.instructionView.versions.length).toBe(body.data.runs.length);
+    expect(body.data.localAi).toEqual({
+      enabled: false,
+      available: false,
+      reason: "not_implemented",
+    });
 
     await app.close();
   });

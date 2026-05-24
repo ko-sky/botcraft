@@ -2,10 +2,15 @@ import { missionIntentSchema, type MissionIntent } from "@modubot/domain";
 import { moduleScriptSchema, type ModuleScript } from "@modubot/dsl";
 import {
   bestRunSelectionSchema,
+  buildTrainingCompatibilityView,
+  instructionPatchSchema,
+  instructionPatchSourceSchema,
+  instructionSessionViewSchema,
   trainingLoopStopReasonSchema,
   trainingRunSchema,
   trainingSessionStatusSchema,
   type BestRunSelection,
+  type TrainingLoopResult,
   type TrainingRun,
 } from "@modubot/training";
 import { z } from "zod";
@@ -52,6 +57,24 @@ export const trainingImprovementSummarySchema = z.object({
 
 export type TrainingImprovementSummary = z.infer<typeof trainingImprovementSummarySchema>;
 
+/** Patch strategy metadata — distinct from compile `strategy` on the same response. */
+export const trainingPatchStrategySchema = z.object({
+  id: z.string().min(1),
+  description: z.string().min(1),
+  patchSource: instructionPatchSourceSchema,
+});
+
+export type TrainingPatchStrategy = z.infer<typeof trainingPatchStrategySchema>;
+
+/** Placeholder until EPIC-08 local AI controller — additive, always disabled today. */
+export const localAiCompatibilitySchema = z.object({
+  enabled: z.literal(false),
+  available: z.literal(false),
+  reason: z.enum(["not_implemented", "not_configured"]),
+});
+
+export type LocalAiCompatibility = z.infer<typeof localAiCompatibilitySchema>;
+
 export const trainingRunResponseDataSchema = z.object({
   sessionId: z.string().min(1),
   sourceText: z.string().min(1),
@@ -72,7 +95,18 @@ export const trainingRunResponseDataSchema = z.object({
   bestErrorMeters: z.number(),
   prettyScript: z.string().min(1),
   compileNotes: z.array(compilerNoteSchema),
+  /** Compiler strategy used for the initial script (EPIC-06). */
   strategy: compileStrategySchema,
+  /** Patch strategy used during training (Stream E — heuristic default). */
+  trainingStrategy: trainingPatchStrategySchema,
+  /** Instruction-oriented session view — additive alias over runs/bestScript. */
+  instructionView: instructionSessionViewSchema,
+  /** Patches applied between simulation runs. */
+  appliedInstructionPatches: z.array(instructionPatchSchema),
+  /** Last successful instruction patch, if any. */
+  lastInstructionPatch: instructionPatchSchema.nullable(),
+  /** EPIC-08 local AI placeholder — not active in EPIC-07.5. */
+  localAi: localAiCompatibilitySchema,
 });
 
 export type TrainingRunResponseData = z.infer<typeof trainingRunResponseDataSchema>;
@@ -113,16 +147,7 @@ export function buildTrainingRunResponseData(params: {
   sourceText: string;
   intent: MissionIntent;
   initialScript: ModuleScript;
-  loopResult: {
-    session: {
-      runs: TrainingRun[];
-      bestRun: BestRunSelection | null;
-      status: z.infer<typeof trainingSessionStatusSchema>;
-    };
-    bestScript: ModuleScript | null;
-    stopReason: z.infer<typeof trainingLoopStopReasonSchema>;
-    stopMessage: string;
-  };
+  loopResult: TrainingLoopResult;
   prettyScript: string;
   compileNotes: z.infer<typeof compilerNoteSchema>[];
   strategy: z.infer<typeof compileStrategySchema>;
@@ -132,6 +157,8 @@ export function buildTrainingRunResponseData(params: {
   const initialRun = runs[0]!;
   const bestRecord =
     bestRun === null ? initialRun : (runs.find((run) => run.runId === bestRun.runId) ?? initialRun);
+
+  const compatibility = buildTrainingCompatibilityView(params.loopResult);
 
   return trainingRunResponseDataSchema.parse({
     sessionId: params.sessionId,
@@ -154,6 +181,15 @@ export function buildTrainingRunResponseData(params: {
     prettyScript: params.prettyScript,
     compileNotes: params.compileNotes,
     strategy: params.strategy,
+    trainingStrategy: {
+      id: compatibility.trainingStrategy.strategyId,
+      description: compatibility.trainingStrategy.description,
+      patchSource: compatibility.trainingStrategy.patchSource,
+    },
+    instructionView: compatibility.instructionView,
+    appliedInstructionPatches: compatibility.appliedInstructionPatches,
+    lastInstructionPatch: compatibility.lastInstructionPatch,
+    localAi: compatibility.localAi,
   });
 }
 

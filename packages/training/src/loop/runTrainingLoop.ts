@@ -1,5 +1,6 @@
 import { validateModuleScript, type ModuleScript } from "@modubot/dsl";
 
+import type { InstructionPatch } from "../schemas/instructionPatchView.js";
 import type { TrainingIssue } from "../schemas/issues.js";
 import {
   trainingLoopResultSchema,
@@ -8,10 +9,20 @@ import {
 } from "../schemas/loop.js";
 import type { TrainingSession } from "../schemas/session.js";
 import type { TrainingRun } from "../schemas/run.js";
-import { patchModuleScriptFromMetrics } from "../patching/patchModuleScript.js";
+import { defaultInstructionPatchStrategy } from "../patching/strategy/defaultPatchStrategy.js";
 import { buildTrainingRun } from "../scoring/buildTrainingRun.js";
 import { selectBestRun } from "../scoring/selectBestRun.js";
 import type { RunTrainingLoopParams } from "./types.js";
+
+function buildLoopStrategyMetadata(
+  patchStrategy: NonNullable<RunTrainingLoopParams["patchStrategy"]>,
+) {
+  return {
+    strategyId: patchStrategy.strategyId,
+    patchSource: patchStrategy.patchSource,
+    description: patchStrategy.description,
+  };
+}
 
 function defaultStopMessage(stopReason: TrainingLoopStopReason): string {
   switch (stopReason) {
@@ -60,6 +71,9 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
   const issues: TrainingIssue[] = [];
   const runs: TrainingRun[] = [];
   const config = params.config;
+  const patchStrategy = params.patchStrategy ?? defaultInstructionPatchStrategy;
+  const trainingStrategy = buildLoopStrategyMetadata(patchStrategy);
+  const appliedInstructionPatches: InstructionPatch[] = [];
 
   const initialValidation = validateModuleScript(params.initialScript, params.robot);
 
@@ -89,6 +103,8 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
       finalStatus: "failed",
       stopReason: "simulation_error",
       stopMessage: "Initial script failed DSL validation before training could start.",
+      trainingStrategy,
+      appliedInstructionPatches,
     });
   }
 
@@ -150,7 +166,7 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
       break;
     }
 
-    const patchResult = patchModuleScriptFromMetrics({
+    const patchResult = patchStrategy.proposePatch({
       script: currentScript,
       metrics: trainingRun.metrics,
       robot: params.robot,
@@ -171,6 +187,7 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
     }
 
     currentScript = patchResult.patchedScript;
+    appliedInstructionPatches.push(patchResult.instructionPatch);
   }
 
   const bestRun = selectBestRun(runs);
@@ -193,5 +210,7 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
     finalStatus,
     stopReason,
     stopMessage,
+    trainingStrategy,
+    appliedInstructionPatches,
   });
 }

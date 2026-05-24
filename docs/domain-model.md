@@ -1,26 +1,73 @@
 # ModuBot AI — Domain Model
 
-> **EPIC-00.3** · Core entities and schemas · Last updated: 2026-05-23
+> **EPIC-00.3** · Core entities and schemas · Last updated: 2026-05-24  
+> **Scope update:** module capabilities, Instruction Plan/Patch, versioning, observations
 
 ## Overview
 
-This document defines the core domain entities for ModuBot AI. Types are shown in TypeScript-like notation for clarity. Implementation will use shared Zod schemas in `packages/domain` (EPIC-02).
+This document defines the core domain entities for ModuBot AI. Types are shown in TypeScript-like notation for clarity. Implementation uses shared Zod schemas in `packages/domain` (EPIC-02+).
+
+ModuBot treats the robot as a **modular system**. Instructions are **versioned and patchable**. `ModuleScript` is the MVP executable form; **Instruction Plan** is the architectural evolution of the same concept.
 
 ### MVP vs Future-Facing
 
-| Entity                  | MVP | Notes                                              |
-| ----------------------- | --- | -------------------------------------------------- |
-| `RobotDefinition`       | ✅  | Fixed `simple_car_v1` only                         |
-| `MotorModule`           | ✅  | `left_motor`, `right_motor`                        |
-| `BatteryModule`         | ✅  | Energy tracking in simulation                      |
-| `MissionIntent`         | ✅  | `drive_distance` only                              |
-| `ModuleCommand`         | ✅  | `ROTATE` op only                                   |
-| `ModuleScript`          | ✅  | Per-run motor script                               |
-| `TelemetryPoint`        | ✅  | Full telemetry stream                              |
-| `SimulationResult`      | ✅  | Pass/fail + metrics                                |
-| `TrainingRun`           | 🔜  | Schema defined; loop in EPIC-07; policy in EPIC-08 |
-| `ScriptPatchSuggestion` | 🔜  | LLM critique output (EPIC-09)                      |
-| `MissionIntentDraft`    | 🔜  | Pre-validation parser output (EPIC-09 LLM assist)  |
+| Entity                    | MVP | Notes                                                               |
+| ------------------------- | --- | ------------------------------------------------------------------- |
+| `RobotDefinition`         | ✅  | Fixed `simple_car_v1` only                                          |
+| `MotorModule`             | ✅  | `left_motor`, `right_motor`                                         |
+| `BatteryModule`           | ✅  | Energy tracking in simulation                                       |
+| `ModuleCapability`        | 🔜  | Actuation / observation / constraints (schema roadmap)              |
+| `MissionIntent`           | ✅  | `drive_distance` only                                               |
+| `ModuleCommand`           | ✅  | `ROTATE` op only                                                    |
+| `ModuleScript`            | ✅  | Per-run motor script (= instruction v1 format)                      |
+| `InstructionPlan`         | 🔜  | Versioned multi-module plan (EPIC-11+)                              |
+| `InstructionCandidate`    | ✅  | EPIC-07.5 — wraps `ModuleScript` in `@modubot/training/instruction` |
+| `InstructionPatch`        | ✅  | EPIC-07.5 compatibility + EPIC-07 `ScriptPatch` engine              |
+| `InstructionVersion`      | ✅  | EPIC-07.5 — maps from `TrainingRun`                                 |
+| `BestKnownInstruction`    | ✅  | EPIC-07.5 — maps from `bestScript` + `bestRun`                      |
+| `ModuleObservation`       | 🔜  | Closed-loop feedback (contracts in EPIC-08+)                        |
+| `TelemetryPoint`          | ✅  | Full telemetry stream                                               |
+| `SimulationResult`        | ✅  | Pass/fail + metrics                                                 |
+| `TrainingRun`             | ✅  | `@modubot/training` — EPIC-07                                       |
+| `TrainingSession`         | ✅  | In-memory session + `bestRun` — EPIC-07                             |
+| `ScriptPatch`             | ✅  | Duration patch axis — EPIC-07                                       |
+| `ModuleScriptPatchResult` | ✅  | Patch apply + validation — EPIC-07                                  |
+| `ScriptPatchSuggestion`   | 🔜  | LLM critique output (EPIC-09); maps to `InstructionPatch`           |
+| `MissionIntentDraft`      | 🔜  | Pre-validation parser output (EPIC-09 LLM assist)                   |
+
+---
+
+## Module Capability Model
+
+Each robot module is described by three aspects — foundation of a future **capability graph**:
+
+```typescript
+type ModuleCapability = {
+  moduleId: string;
+  moduleType: string;
+  actuation: ActuationCapability[];
+  observation: ObservationCapability[];
+  constraints: ModuleConstraint[];
+};
+```
+
+| Aspect        | Purpose                                   |
+| ------------- | ----------------------------------------- |
+| `actuation`   | Operations the module can execute         |
+| `observation` | Signals the module can report             |
+| `constraints` | Hard limits enforced by validator and sim |
+
+### Examples (reference — not all in MVP)
+
+| Module type   | Actuation               | Observation             | Constraints            |
+| ------------- | ----------------------- | ----------------------- | ---------------------- |
+| `motor`       | `ROTATE`, `STOP`        | —                       | `maxSpeed`, `maxPower` |
+| `camera`      | `SCAN`, `TRACK`         | `objectsInView`         | `fovDeg`, `maxRangeM`  |
+| `gyroscope`   | —                       | `orientation`, `stable` | `sampleRateHz`         |
+| `manipulator` | `REACH`, `GRAB`, `LIFT` | `inReach`               | `maxPayloadKg`         |
+| `battery`     | `SUPPLY`                | `remainingWh`           | `capacityWh`           |
+
+MVP `MotorModule` and `BatteryModule` embed constraint fields inline. A unified `ModuleCapability` view can be derived from `RobotDefinition.modules` until explicit capability schemas land.
 
 ---
 
@@ -144,18 +191,18 @@ type ModuleCommand = {
 
 | Field        | Purpose                            |
 | ------------ | ---------------------------------- |
-| `moduleId`   | Which motor executes the command   |
+| `moduleId`   | Which module executes the command  |
 | `op`         | Operation code; MVP: `ROTATE` only |
 | `speed`      | Motor speed (0..maxSpeed)          |
 | `durationMs` | How long the command runs          |
 
-Future ops (out of MVP): `STOP`, `SET_SPEED`, differential commands for turning.
+Future ops (out of MVP): `STOP`, `SET_SPEED`, `SCAN`, `TRACK`, manipulator ops — gated by module type and capability graph.
 
 ---
 
-## ModuleScript
+## ModuleScript _(MVP instruction format)_
 
-Executable script passed to the simulation runtime.
+Executable script passed to the simulation runtime. This is **instruction version content** in the simplest form.
 
 ```typescript
 type ModuleScript = {
@@ -172,6 +219,185 @@ type ModuleScript = {
 | `commands` | Ordered list; MVP runs motors in parallel |
 
 **Example:** [examples/scripts/drive-10m-initial-script.json](../examples/scripts/drive-10m-initial-script.json)
+
+---
+
+## InstructionPlan _(future-facing)_
+
+Versioned plan for controlling robot modules. Generalizes `ModuleScript`:
+
+```typescript
+type InstructionPlan = {
+  planId: string;
+  robotId: string;
+  version: number;
+  segments: InstructionSegment[]; // sequential blocks
+  metadata?: InstructionPlanMetadata;
+};
+
+type InstructionSegment = {
+  segmentId: string;
+  parallel: ModuleCommand[]; // commands run together in this segment
+  // future: condition?: ObservationPredicate for closed-loop branches
+};
+
+type InstructionPlanMetadata = {
+  missionId?: string;
+  createdAt?: string;
+  parentVersion?: number;
+};
+```
+
+MVP executes flat `ModuleCommand[]` as a single implicit parallel segment. EPIC-11+ may introduce explicit segments without breaking existing scripts.
+
+---
+
+## Instruction compatibility layer _(EPIC-07.5 Stream B — implemented)_
+
+Location: `packages/training/src/instruction/` — **additive**; does not replace `ModuleScript` runtime.
+
+| New term                 | Legacy / executable       | Adapter                                                                         |
+| ------------------------ | ------------------------- | ------------------------------------------------------------------------------- |
+| `InstructionCandidate`   | `ModuleScript`            | `toInstructionCandidate()` / `candidateToModuleScript()`                        |
+| `InstructionPatch`       | `ModuleScriptPatchResult` | `toInstructionPatchFromModuleScriptPatchResult()` — `rationale` = `patchReason` |
+| `InstructionVersion`     | `TrainingRun`             | `toInstructionVersionFromTrainingRun()`                                         |
+| `BestKnownInstruction`   | `bestScript` + `bestRun`  | `toBestKnownInstruction()` / `bestKnownToModuleScript()`                        |
+| `InstructionSessionView` | `TrainingLoopResult`      | `buildInstructionSessionView()` — for optional API field (Stream E)             |
+
+`InstructionCandidate.script` is the **same** validated DSL artifact the simulator executes. API responses still expose `bestScript` unchanged until Stream E adds optional `instructionView`.
+
+---
+
+## InstructionPatch _(EPIC-07.5 compatibility + EPIC-07 patch engine)_
+
+Bounded change proposal — **primary output of optimizer and AI controller**.
+
+**EPIC-07 patch engine** (`ScriptPatch` + `ModuleScriptPatchResult`, duration-only):
+
+```typescript
+type ScriptPatch = {
+  axis: "durationMs" | "speed"; // EPIC-07: durationMs only
+  moduleId: string;
+  previousValue: number;
+  nextValue: number;
+  scaleFactor?: number;
+};
+
+type ModuleScriptPatchResult = {
+  status: "patched" | "no_patch" | "rejected";
+  strategyId: string; // e.g. drive_distance_duration_v1
+  originalScript: ModuleScript;
+  patchedScript: ModuleScript;
+  patches: ScriptPatch[];
+  patchReason: string;
+  validationResult: ValidationResult;
+};
+```
+
+**Instruction-oriented view** (EPIC-07.5 — `@modubot/training/instruction`):
+
+```typescript
+type InstructionPatch = {
+  source: "initial_compiler" | "heuristic_optimizer" | "manual_correction" | "ai_controller";
+  strategyId: string;
+  status: "patched" | "no_patch" | "rejected";
+  validationState: "pending" | "validated" | "rejected";
+  rationale: string; // instruction update explanation (was patchReason)
+  changes: { moduleId; field; previousValue; nextValue; scaleFactor? }[];
+};
+```
+
+**Future cross-module patch** (EPIC-08+):
+
+```typescript
+type InstructionPatch = {
+  patchId: string;
+  origin: InstructionPatchOrigin;
+  baseVersion?: number;
+  changes: InstructionPatchChange[];
+  rationale?: string;
+};
+
+type InstructionPatchOrigin =
+  | "initial_compiler"
+  | "heuristic_optimizer" // EPIC-07
+  | "policy_motor_duration" // EPIC-08 first head
+  | "policy_motor_speed"
+  | "manual_correction"
+  | "llm_critic";
+
+type InstructionPatchChange = {
+  moduleId: string;
+  commandIndex?: number;
+  op?: string;
+  field: "speed" | "durationMs" | string;
+  value: number | string | boolean;
+};
+```
+
+Backend applies patch → validates → creates new instruction version → simulates. EPIC-07 performs this inside `runTrainingLoop()` without persisting `InstructionVersion` records.
+
+### ScriptPatchSuggestion _(LLM — EPIC-09)_
+
+Constrained LLM output; maps to `InstructionPatchChange`:
+
+```typescript
+type ScriptPatchSuggestion = {
+  commandIndex: number;
+  field: "speed" | "durationMs";
+  suggestedValue: number;
+  rationale: string;
+};
+```
+
+---
+
+## InstructionVersion _(future-facing)_
+
+Lifecycle and provenance for one instruction revision:
+
+```typescript
+type InstructionVersionState =
+  | "draft"
+  | "candidate"
+  | "validated"
+  | "simulated"
+  | "best_known"
+  | "rejected"
+  | "archived";
+
+type InstructionVersion = {
+  versionId: string;
+  planId: string;
+  version: number;
+  state: InstructionVersionState;
+  script: ModuleScript; // MVP: content is ModuleScript; later: full InstructionPlan
+  appliedPatch?: InstructionPatch;
+  sourceRunIndex?: number;
+  validation?: ValidationResult;
+  simulationResult?: SimulationResult;
+  score?: number;
+};
+```
+
+The system must answer: why this version exists, which run produced it, which patch was applied, validation outcome, simulation result, and why it became best. **EPIC-07 (DONE)** provides `TrainingRun` history, `scriptVersion`, `ModuleScriptPatchResult.patches`, and `bestRun` selection in-session; EPIC-11 adds persistence, lifecycle states (`best_known`), and formal `InstructionVersion`.
+
+---
+
+## ModuleObservation _(future-facing)_
+
+Observation emitted by a module during simulation or real execution — enables closed-loop instruction updates:
+
+```typescript
+type ModuleObservation = {
+  timeMs: number;
+  moduleId: string;
+  kind: string; // e.g. "obstacle_detected", "beacon_visible", "low_battery"
+  payload: Record<string, unknown>;
+};
+```
+
+MVP simulation does not emit module observations. Controller and runtime APIs should allow optional `observations: ModuleObservation[]` on training requests without requiring them.
 
 ---
 
@@ -215,6 +441,7 @@ type SimulationResult = {
   durationMs: number;
   batteryUsedWh: number;
   telemetry: TelemetryPoint[];
+  observations?: ModuleObservation[]; // future
 };
 ```
 
@@ -230,44 +457,34 @@ type SimulationResult = {
 
 ---
 
-## TrainingRun _(future-facing, schema ready)_
+## TrainingRun _(EPIC-07 — implemented)_
 
 One iteration in the optimizer / training loop.
 
 ```typescript
 type TrainingRun = {
+  runId: string;
   runIndex: number;
+  scriptVersion: string;
   script: ModuleScript;
-  result: SimulationResult;
+  status: "pending" | "completed" | "error";
+  metrics: TrainingMetrics;
   score: number;
-  optimizerExplanation?: string;
+  missionStatus: "success" | "failed";
+  reason: string | null;
+  telemetrySummary: TrainingTelemetrySummary;
 };
 ```
 
-| Field                  | Purpose                                            |
-| ---------------------- | -------------------------------------------------- |
-| `runIndex`             | 0-based run number in a session                    |
-| `script`               | Script used for this run                           |
-| `result`               | Simulation outcome                                 |
-| `score`                | Numeric quality metric                             |
-| `optimizerExplanation` | Optional human-readable note from optimizer or LLM |
+| Field           | Purpose                                            |
+| --------------- | -------------------------------------------------- |
+| `runIndex`      | 0-based run number in a session                    |
+| `scriptVersion` | Version label for this script in the session       |
+| `script`        | Instruction content used for this run              |
+| `missionStatus` | Physical outcome (distinct from run record status) |
+| `score`         | Numeric quality metric from `@modubot/training`    |
 
----
-
-## ScriptPatchSuggestion _(future-facing)_
-
-Constrained output from n8n / LLM critic workflow.
-
-```typescript
-type ScriptPatchSuggestion = {
-  commandIndex: number;
-  field: "speed" | "durationMs";
-  suggestedValue: number;
-  rationale: string;
-};
-```
-
-API validates each suggestion against `RobotDefinition` before applying.
+Patch provenance is on the loop step (`ModuleScriptPatchResult` between runs), not yet embedded on each `TrainingRun` row — EPIC-11 may add `appliedPatch`.
 
 ---
 
@@ -289,10 +506,13 @@ type ValidationError = {
 
 ```
 RobotDefinition
-    ├── modules: MotorModule[], BatteryModule[]
+    ├── modules: MotorModule[], BatteryModule[], …
+    ├── capabilities (derived / future explicit)
     └── physics: RobotPhysicsConfig
 
-MissionIntent ──compile──▶ ModuleScript
+MissionIntent ──compile──▶ ModuleScript / InstructionPlan v1
+                                │
+                    InstructionPatch (optimizer / AI)
                                 │
                                 ▼
                          Static Validator
@@ -301,11 +521,13 @@ MissionIntent ──compile──▶ ModuleScript
                          SimulationResult
                                 │
                                 ├── telemetry: TelemetryPoint[]
-                                └── score ──▶ TrainingRun
+                                ├── observations?: ModuleObservation[] (future)
+                                └── score ──▶ TrainingRun ──▶ InstructionVersion
 ```
 
 ## Related Documents
 
-- [architecture.md](./architecture.md)
+- [architecture.md](./architecture.md) — Instruction Runtime, open/closed loop
+- [ai-architecture.md](./ai-architecture.md) — module-aware controller, multi-head policy
 - [simulation-assumptions.md](./simulation-assumptions.md)
 - [mvp-scope.md](./mvp-scope.md)
