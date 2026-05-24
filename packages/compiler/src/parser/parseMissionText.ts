@@ -1,5 +1,8 @@
 import type { DriveDistanceMissionIntent } from "@modubot/domain";
-import { DEFAULT_MISSION_TOLERANCE_METERS, missionIntentSchema } from "@modubot/domain";
+import {
+  DEFAULT_MISSION_TOLERANCE_METERS,
+  driveDistanceMissionIntentSchema,
+} from "@modubot/domain";
 
 import type { CompilerIssue, MissionParseResult } from "../types/compilerTypes.js";
 
@@ -215,7 +218,7 @@ export function parseMissionText(text: string): MissionParseResult {
     return { ok: false, issues: parsed };
   }
 
-  const schemaResult = missionIntentSchema.safeParse({
+  const schemaResult = driveDistanceMissionIntentSchema.safeParse({
     type: "drive_distance",
     direction: parsed.direction,
     distanceMeters: parsed.distanceMeters,

@@ -20,6 +20,11 @@ from modubot_controller.models import (
     TrainUpdateRequest,
     TrainUpdateResponse,
 )
+from modubot_controller.policy.snapshot import (
+    build_policy_learning_snapshot,
+    is_baseline_policy,
+    verify_inference_read_only,
+)
 from modubot_controller.policy.store import get_policy_store, suggest_with_policy
 
 app = FastAPI(
@@ -59,6 +64,7 @@ def metadata() -> ControllerMetadata:
         policyVersion=meta.policy_version,
         trainingSteps=meta.training_steps,
         checkpointLoaded=meta.checkpoint_loaded,
+        isBaseline=is_baseline_policy(meta),
         checkpointId=meta.checkpoint_id,
         checkpointPath=meta.checkpoint_path,
         updateCount=meta.update_count,
@@ -135,6 +141,8 @@ def learning_status() -> LearningStatusResponse:
         lastAcceptedScale=_resolve_last_accepted_scale(last_raw),
         lastUpdatedAt=meta.last_updated_at,
         checkpointId=meta.checkpoint_id,
+        checkpointLoaded=meta.checkpoint_loaded,
+        isBaseline=is_baseline_policy(meta),
         activePolicyHeadId=meta.active_policy_head_id,  # type: ignore[arg-type]
         experienceLogEnabled=EXPERIENCE_LOG_ENABLED,
         experienceLogPath=str(store.experience_log.log_path),
@@ -171,15 +179,27 @@ def learning_reset() -> LearningResetResponse:
 @app.post("/suggest", response_model=SuggestPatchResponse)
 def suggest_patch(body: SuggestPatchRequest) -> SuggestPatchResponse:
     store = get_policy_store()
-    meta = store.get_metadata()
+    meta_before = store.get_metadata()
     proposal = suggest_with_policy(body.context, store, request_id=body.requestId)
+    meta_after = store.get_metadata()
+
+    if not verify_inference_read_only(meta_before, meta_after):
+        raise HTTPException(
+            status_code=500,
+            detail="Internal error: /suggest mutated persisted policy learning state.",
+        )
+
+    policy_snapshot = build_policy_learning_snapshot(meta_after)
 
     return SuggestPatchResponse(
         proposal=proposal,
-        policyVersionUsed=meta.policy_version,
-        checkpointIdUsed=meta.checkpoint_id,
+        policyVersionUsed=meta_after.policy_version,
+        checkpointIdUsed=meta_after.checkpoint_id,
         activePolicyHeadId=body.context.activePolicyHead,
         controllerVersion=CONTROLLER_VERSION,
+        inferenceOnly=body.inferenceOnly,
+        trainingPerformed=False,
+        policyMetadata=policy_snapshot,
     )
 
 

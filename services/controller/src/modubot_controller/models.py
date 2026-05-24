@@ -186,6 +186,27 @@ class SuggestPatchRequest(BaseModel):
 
     context: LocalAiControllerContext
     requestId: str | None = Field(default=None, min_length=1)
+    inferenceOnly: bool = Field(
+        default=True,
+        description=(
+            "When true (default), /suggest is inference-only: no weight updates, "
+            "no checkpoint writes, no policyVersion increment."
+        ),
+    )
+
+
+class PolicyLearningSnapshot(BaseModel):
+    """Read-only policy checkpoint metadata for inference and learning status."""
+
+    policyVersion: int = Field(ge=0)
+    checkpointId: str = Field(min_length=1)
+    trainingSteps: int = Field(ge=0)
+    updateCount: int = Field(ge=0)
+    checkpointLoaded: bool
+    isBaseline: bool
+    lastUpdatedAt: str | None = None
+    lastRewardMean: float | None = None
+    lastLossValue: float | None = None
 
 
 class SuggestPatchResponse(BaseModel):
@@ -194,6 +215,9 @@ class SuggestPatchResponse(BaseModel):
     checkpointIdUsed: str = Field(min_length=1)
     activePolicyHeadId: PolicyHeadId
     controllerVersion: str = Field(min_length=1)
+    inferenceOnly: bool = True
+    trainingPerformed: Literal[False] = False
+    policyMetadata: PolicyLearningSnapshot
 
 
 class PolicyHeadMetadata(BaseModel):
@@ -214,6 +238,7 @@ class ControllerMetadata(BaseModel):
     policyVersion: int = Field(ge=0)
     trainingSteps: int = Field(ge=0)
     checkpointLoaded: bool
+    isBaseline: bool
     checkpointId: str = Field(min_length=1)
     checkpointPath: str = Field(min_length=1)
     updateCount: int = Field(ge=0)
@@ -268,6 +293,8 @@ class LearningStatusResponse(BaseModel):
     lastAcceptedScale: float | None = Field(default=None, gt=0)
     lastUpdatedAt: str | None = None
     checkpointId: str = Field(min_length=1)
+    checkpointLoaded: bool
+    isBaseline: bool
     activePolicyHeadId: PolicyHeadId
     experienceLogEnabled: bool
     experienceLogPath: str

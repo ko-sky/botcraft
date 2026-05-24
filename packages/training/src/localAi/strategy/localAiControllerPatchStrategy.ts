@@ -66,6 +66,8 @@ function recordSafetyGuard(
 export function createLocalAiControllerPatchStrategy(deps: {
   client: LocalAiControllerClient;
   physicalGuard?: LocalAiPhysicalGuardOptions;
+  /** When true, controller /suggest is called with inferenceOnly (EPIC-10 Run path). */
+  inferenceOnly?: boolean;
 }): InstructionPatchStrategy {
   return {
     strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,
@@ -157,7 +159,11 @@ export function createLocalAiControllerPatchStrategy(deps: {
       let rawResponse: unknown;
 
       try {
-        rawResponse = await deps.client.suggest(controllerContext, session.sessionId);
+        rawResponse = await deps.client.suggest(
+          controllerContext,
+          session.sessionId,
+          deps.inferenceOnly === true ? { inferenceOnly: true } : undefined,
+        );
       } catch (error) {
         const message =
           error instanceof Error ? error.message : "Local AI controller suggest request failed.";

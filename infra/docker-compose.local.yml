@@ -109,7 +109,7 @@ services:
     #           capabilities: [gpu]
 
   controller:
-    profiles: ["ai-lab"]
+    profiles: ["controller", "ai-lab"]
     build:
       context: ../services/controller
       dockerfile: Dockerfile

@@ -3,8 +3,17 @@ import shutil
 from pathlib import Path
 
 import pytest
+from fastapi.testclient import TestClient
+
+from modubot_controller.app import app
 
 FIXTURES = Path(__file__).resolve().parent.parent / "examples"
+
+
+@pytest.fixture
+def client(isolated_policy_dir: Path) -> TestClient:
+    _ = isolated_policy_dir
+    return TestClient(app)
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-import { missionIntentSchema, robotDefinitionSchema } from "@modubot/domain";
+import { driveDistanceMissionIntentSchema, robotDefinitionSchema } from "@modubot/domain";
 import { z } from "zod";
 
 import {
@@ -52,7 +52,7 @@ export const localAiControllerContextSchema = z.object({
   sessionId: z.string().min(1),
   sourceText: z.string().min(1),
   robot: robotDefinitionSchema,
-  mission: missionIntentSchema,
+  mission: driveDistanceMissionIntentSchema,
   currentCandidate: instructionCandidateSchema,
   instructionSession: instructionSessionViewSchema,
   appliedPatches: z.array(instructionPatchSchema),

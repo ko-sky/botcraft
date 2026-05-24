@@ -86,6 +86,16 @@ describe("Web execution boundary (EPIC-08 Stream H)", () => {
     expect(violations).toEqual([]);
   });
 
+  it("routes AI product endpoints through apps/api only", () => {
+    const aiApiPath = join(webSrcRoot, "lib/ai-api.ts");
+    const contents = readFileSync(aiApiPath, "utf8");
+
+    expect(contents).toContain("getApiBaseUrl()}/ai/run");
+    expect(contents).toContain("getApiBaseUrl()}/ai/train");
+    expect(contents).not.toMatch(/8081/);
+    expect(contents).not.toMatch(/\/suggest/);
+  });
+
   it("routes training through apps/api only", () => {
     const trainingApiPath = join(webSrcRoot, "lib/training-api.ts");
     const contents = readFileSync(trainingApiPath, "utf8");

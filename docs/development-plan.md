@@ -8,11 +8,13 @@
 
 **Done (EPIC-00–08):** monorepo, domain, sim, DSL, compiler, API, heuristic training loop (Level A), module-aware migration, optional local AI controller (Level B).
 
-**MVP path (EPIC-09–14):** self-learning controller loop → 2D world + target mission → 2D map training UI → attempt history & instruction runtime → observation hooks → demo polish.
+**MVP path (EPIC-09–14):** self-learning controller loop → 2D mission lab (Run/Train) → 2D map UI → attempt history & instruction runtime → observation hooks → demo polish.
+
+**Product UX (EPIC-10 — DONE):** user-facing **Run** (inference, latest checkpoint, no learning) and **Train** (multi-attempt + policy update); AI-only in UI. Heuristic remains **internal safety** on the backend; legacy `trainingStrategy` API kept for regression.
 
 **Post-MVP:** Ollama / n8n engineering critic — not required for the visual learning MVP.
 
-Heuristic remains default; `local_ai` stays opt-in. Web → API only. AI output = bounded instruction patches, never raw executable scripts.
+Heuristic remains available **internally** for safety/recovery; product UI moves to AI-only **Run / Train** in EPIC-10. Web → API only. AI output = bounded instruction patches, never raw executable scripts.
 
 ## Status
 
@@ -244,18 +246,26 @@ Delivered optional `local_ai` patch strategy alongside EPIC-07 heuristic: contro
 - Compiler, DSL, simulation, training patching, API acceptance, UI segmentation panel
 - `drive 10 meters` anchor preserved; `drive 100 meters` compiles, simulates, and trains to target
 
-### EPIC-10 — 2D World & Target Mission Model
+### EPIC-10 — 2D Mission Lab: Run vs Train
 
-- Move from drive-distance line to 2D target-point missions
-- Add `World2D`, `Pose2D`, `TargetPoint`, `reach_point_2d` mission intent
-- Trajectory output, `finalPose`, `distanceToTarget`, target-tolerance scoring
+**Status:** **DONE** — [reports/EPIC-10.md](./reports/EPIC-10.md) · [2d-mission-lab-epic-10.md](./2d-mission-lab-epic-10.md)
 
-### EPIC-11 — 2D Map Training UI
+| Stream | Focus                                                                                            |
+| ------ | ------------------------------------------------------------------------------------------------ |
+| A–I    | Semantics → API → controller → domain → web map → explorer → AI-only UI → DevOps → QA — **DONE** |
 
-- User selects/sees robot assembly, places target point, launches training
-- Multiple attempts on one 2D map per [ui-wireframe.md](./ui-wireframe.md)
-- Selected attempt = thick solid line; other attempts = dashed lines; best known = marked
-- Click attempt → details panel (result, instructions, patch reason, telemetry)
+- **Run** = latest policy checkpoint, one attempt, **no weight update**
+- **Train** = multi-attempt + experiences + `/train` + checkpoint bump
+- Heuristic / bracket recovery **internal only**; UI shows Run / Train + policy status
+- Legacy `POST /mission/run` and `/training/run` retained for EPIC-07/09 regression
+
+### EPIC-11 — Goal Sensor / Camera Observation
+
+- Use 2D target/path data from EPIC-10 to produce **observation evidence**
+- Target visible within sensor radius; first-seen time; closest observed distance
+- Sensor confidence; observation-driven AI learning signal
+- Schema + sim/API hooks first — no real camera hardware
+- Must not break Run/Train semantics or legacy regression anchors
 
 ### EPIC-12 — Attempt History & Instruction Runtime
 
@@ -311,6 +321,7 @@ Implementation summaries for finished epics:
 - [reports/EPIC-08.md](./reports/EPIC-08.md) — Local AI Controller (Streams A–I)
 - [reports/EPIC-09.md](./reports/EPIC-09.md) — Self-Learning Controller Loop (Streams A–I)
 - [reports/EPIC-09.2.md](./reports/EPIC-09.2.md) — Long Distance Mission Segmentation
+- [reports/EPIC-10.md](./reports/EPIC-10.md) — 2D Mission Lab Run vs Train (Streams A–I — **DONE**)
 
 ## Related Documents
 

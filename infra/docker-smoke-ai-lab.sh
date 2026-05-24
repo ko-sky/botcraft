@@ -2,7 +2,8 @@
 # EPIC-08 Stream G — Docker smoke with optional local AI controller (ai-lab profile).
 # Usage: infra/docker-smoke-ai-lab.sh [API_BASE_URL] [CONTROLLER_BASE_URL]
 # Prerequisite:
-#   docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d
+#   docker compose -f infra/docker-compose.local.yml --profile controller --profile ai-lab up --build -d
+#   (controller profile alone is enough for controller + /ai/* smoke; ai-lab adds n8n/Ollama)
 
 set -euo pipefail
 

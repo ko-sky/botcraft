@@ -21,7 +21,14 @@ alwaysApply: false
 docker compose -f infra/docker-compose.local.yml up --build -d
 ```
 
-Профиль **ai-lab** (n8n, Postgres, Ollama) — только если стрим явно затрагивает AI-сервисы:
+Профиль **controller** (local AI controller only — достаточно для `/ai/run` и `/ai/train`):
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile controller up --build -d
+pnpm docker:smoke:controller
+```
+
+Профиль **ai-lab** (n8n, Postgres, Ollama + controller) — только если стрим явно затрагивает n8n/Ollama:
 
 ```bash
 docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d

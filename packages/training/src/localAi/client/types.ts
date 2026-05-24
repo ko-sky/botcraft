@@ -47,7 +47,11 @@ export type LocalAiTrainUpdateResult = {
 /** HTTP boundary for the optional local AI controller service (injected in API tests). */
 export type LocalAiControllerClient = {
   isAvailable(): Promise<boolean>;
-  suggest(context: LocalAiControllerContext, requestId?: string): Promise<unknown>;
+  suggest(
+    context: LocalAiControllerContext,
+    requestId?: string,
+    options?: { inferenceOnly?: boolean },
+  ): Promise<unknown>;
   train(experiences: LocalAiTrainUpdateExperience[]): Promise<LocalAiTrainUpdateResult>;
   getMetadata(): Promise<LocalAiControllerMetadata>;
 };

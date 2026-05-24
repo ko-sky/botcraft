@@ -12,7 +12,7 @@ export default function HomePage() {
       <header className="lab-header">
         <div>
           <h1 className="lab-header__title">{MODUBOT_APP_NAME}</h1>
-          <p className="lab-header__subtitle">{MODUBOT_MVP_NAME} — Runtime Lab</p>
+          <p className="lab-header__subtitle">{MODUBOT_MVP_NAME} — 2D Mission Lab</p>
         </div>
         <ApiStatus />
       </header>
@@ -35,16 +35,21 @@ export default function HomePage() {
             </div>
             <div>
               <p className="panel__label">Product API</p>
-              <p className="panel__body mono-inline">POST /mission/run</p>
-              <p className="panel__body mono-inline">POST /training/run</p>
+              <p className="panel__body mono-inline">POST /ai/run</p>
+              <p className="panel__body mono-inline">POST /ai/train</p>
             </div>
             <div>
-              <p className="panel__label">Instruction updates</p>
+              <p className="panel__label">AI product mode</p>
               <p className="panel__body">
-                Training applies bounded patches via heuristic optimizer (default) or optional local
-                AI controller through the API. Best known instruction is selected by simulation
-                result.
+                AI-only product surface: click a target, then <strong>Run</strong> (inference) or{" "}
+                <strong>Train</strong> (learning). No strategy dropdown — internal safety recovery
+                may apply and is shown in attempt evidence.
               </p>
+            </div>
+            <div>
+              <p className="panel__label">Legacy debug routes</p>
+              <p className="panel__body mono-inline">POST /mission/run</p>
+              <p className="panel__body mono-inline">POST /training/run</p>
             </div>
             <div>
               <p className="panel__label">Execution boundary</p>

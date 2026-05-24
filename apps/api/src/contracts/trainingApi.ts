@@ -1,4 +1,4 @@
-import { missionIntentSchema, type MissionIntent } from "@modubot/domain";
+import { driveDistanceMissionIntentSchema, type DriveDistanceMissionIntent } from "@modubot/domain";
 import { moduleScriptSchema, type ModuleScript } from "@modubot/dsl";
 import {
   bestRunSelectionSchema,
@@ -110,7 +110,7 @@ export const trainingRunResponseDataSchema = z.object({
   sessionId: z.string().min(1),
   sourceText: z.string().min(1),
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID),
-  intent: missionIntentSchema,
+  intent: driveDistanceMissionIntentSchema,
   initialScript: moduleScriptSchema,
   initialRun: trainingRunSchema,
   runs: z.array(trainingRunSchema).min(1),
@@ -199,7 +199,7 @@ export function buildTrainingImprovementSummary(params: {
 export function buildTrainingRunResponseData(params: {
   sessionId: string;
   sourceText: string;
-  intent: MissionIntent;
+  intent: DriveDistanceMissionIntent;
   initialScript: ModuleScript;
   loopResult: TrainingLoopResult;
   prettyScript: string;

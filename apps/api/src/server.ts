@@ -12,6 +12,7 @@ import { registerSimulationRoutes } from "./routes/simulation.js";
 import { registerSimulationRunProductRoutes } from "./routes/simulationRun.js";
 
 import { registerTrainingRunProductRoutes } from "./routes/trainingRun.js";
+import { registerAiProductRoutes } from "./routes/ai.js";
 
 export async function buildServer(env: Env): Promise<FastifyInstance> {
   const app = Fastify({
@@ -31,6 +32,7 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
   await registerScriptProductRoutes(app);
   await registerSimulationRunProductRoutes(app);
   await registerTrainingRunProductRoutes(app, env);
+  await registerAiProductRoutes(app, env);
 
   return app;
 }

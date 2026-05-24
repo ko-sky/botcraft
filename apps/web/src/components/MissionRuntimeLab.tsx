@@ -1,78 +1,47 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 import {
-  fetchMissionRun,
-  MissionRunRequestError,
-  type MissionRunSuccessData,
-  type ProductErrorResponse,
-} from "../lib/product-api";
+  fetchAiRun,
+  fetchAiTrain,
+  AiRunRequestError,
+  AiTrainRequestError,
+  type AiPolicyMetadata,
+  type AiRunSuccessData,
+  type AiTrainSuccessData,
+} from "../lib/ai-api";
+import { buildAttemptPathsFromRuns } from "../lib/attempt-paths";
+import { formatMeters } from "../lib/formatters";
+import { formatToleranceMeters } from "../lib/domain-baseline";
 import {
-  formatDurationMs,
-  formatMeters,
-  formatPercent,
-  formatSignedMeters,
-} from "../lib/formatters";
-import { formatDistanceMeters, formatToleranceMeters } from "../lib/domain-baseline";
-import {
-  fetchTrainingRun,
-  TrainingRunRequestError,
-  type TrainingPatchStrategyId,
-  type TrainingRunSuccessData,
-} from "../lib/training-api";
-import { TRAINING_STRATEGY_OPTIONS, formatTrainingStrategyId } from "../lib/local-ai-formatters";
-import { TrainingResultsPanel } from "./TrainingResultsPanel";
-import { StraightDriveSegmentationPanel } from "./StraightDriveSegmentationPanel";
+  deriveMissionTextFromTarget,
+  distanceToTargetMeters,
+  formatTargetCoordinates,
+  MISSION_MAP_SUCCESS_RADIUS_M,
+  type MapTargetPoint,
+} from "../lib/mission-map";
+import type { ProductErrorResponse } from "../lib/product-api";
+import { resolveProductControllerStatus } from "../lib/product-ai-formatters";
+import { AttemptExplorer, resolveInitialSelectedAttemptId } from "./AttemptExplorer";
+import { MissionMap2D } from "./MissionMap2D";
 
 const DEFAULT_MISSION_TEXT = "drive 10 meters";
 const DEFAULT_MAX_RUNS = 5;
-const DEFAULT_TRAINING_STRATEGY: TrainingPatchStrategyId = "heuristic";
 
-type TrainingRequestMeta = {
-  strategy: TrainingPatchStrategyId;
-  fallbackToHeuristic: boolean;
-  maxRuns: number;
-};
+type ActiveView = "run" | "train";
 
-type MissionRunState =
+type RunState =
   | { kind: "idle" }
-  | { kind: "loading"; missionText: string }
-  | { kind: "success"; data: MissionRunSuccessData; requestLabel: string }
-  | { kind: "error"; missionText: string; error: ProductErrorResponse };
+  | { kind: "loading"; target: MapTargetPoint }
+  | { kind: "success"; data: AiRunSuccessData; target: MapTargetPoint }
+  | { kind: "error"; target: MapTargetPoint; error: ProductErrorResponse };
 
-type TrainingRunState =
+type TrainState =
   | { kind: "idle" }
-  | { kind: "loading"; missionText: string; request: TrainingRequestMeta }
-  | {
-      kind: "success";
-      data: TrainingRunSuccessData;
-      requestLabel: string;
-      request: TrainingRequestMeta;
-    }
-  | {
-      kind: "error";
-      missionText: string;
-      error: ProductErrorResponse;
-      request: TrainingRequestMeta;
-    };
-
-type ActiveView = "mission" | "training";
-
-const TELEMETRY_PREVIEW_HEAD = 3;
-const TELEMETRY_PREVIEW_TAIL = 2;
-
-function pickTelemetryPreview(points: MissionRunSuccessData["simulation"]["result"]["telemetry"]) {
-  if (points.length <= TELEMETRY_PREVIEW_HEAD + TELEMETRY_PREVIEW_TAIL) {
-    return points;
-  }
-
-  return [...points.slice(0, TELEMETRY_PREVIEW_HEAD), ...points.slice(-TELEMETRY_PREVIEW_TAIL)];
-}
-
-function formatPhaseLabel(phase: string): string {
-  return phase.charAt(0).toUpperCase() + phase.slice(1);
-}
+  | { kind: "loading"; target: MapTargetPoint; maxRuns: number }
+  | { kind: "success"; data: AiTrainSuccessData; target: MapTargetPoint; maxRuns: number }
+  | { kind: "error"; target: MapTargetPoint; maxRuns: number; error: ProductErrorResponse };
 
 function buildNetworkError(error: unknown): ProductErrorResponse {
   return {
@@ -119,189 +88,255 @@ function PipelineErrorPanel({
   );
 }
 
+function AiProductStatusPanel({
+  policy,
+  controllerStatus,
+  controllerHint,
+  modeLabel = "AI product mode",
+}: {
+  policy: AiPolicyMetadata | null;
+  controllerStatus: ReturnType<typeof resolveProductControllerStatus>;
+  controllerHint: string | null;
+  modeLabel?: string;
+}) {
+  return (
+    <div className="ai-policy-status">
+      <p className="panel__label">AI product status</p>
+      <div className="runtime-banner-row">
+        <span className="runtime-badge runtime-badge--neutral">{modeLabel}</span>
+        <span className={`runtime-badge runtime-badge--${controllerStatus.tone}`}>
+          {controllerStatus.label}
+        </span>
+      </div>
+      {policy ? (
+        <dl className="baseline-summary baseline-summary--compact">
+          <div className="baseline-summary__row">
+            <dt>Policy version</dt>
+            <dd>v{policy.policyVersion}</dd>
+          </div>
+          {policy.checkpointId ? (
+            <div className="baseline-summary__row">
+              <dt>Checkpoint</dt>
+              <dd className="mono-inline">{policy.checkpointId}</dd>
+            </div>
+          ) : null}
+          {policy.controllerVersion ? (
+            <div className="baseline-summary__row">
+              <dt>Controller</dt>
+              <dd className="mono-inline">{policy.controllerVersion}</dd>
+            </div>
+          ) : null}
+        </dl>
+      ) : (
+        <p className="panel__body panel__body--muted">
+          Run or Train to load policy metadata from the AI controller.
+        </p>
+      )}
+      {controllerHint ? (
+        <p className="panel__body panel__body--muted ai-policy-status__hint">{controllerHint}</p>
+      ) : null}
+    </div>
+  );
+}
+
 export function MissionRuntimeLab() {
-  const [missionText, setMissionText] = useState(DEFAULT_MISSION_TEXT);
+  const [target, setTarget] = useState<MapTargetPoint | null>(null);
+  const [debugMissionText, setDebugMissionText] = useState(DEFAULT_MISSION_TEXT);
   const [maxRuns, setMaxRuns] = useState(DEFAULT_MAX_RUNS);
-  const [trainingStrategy, setTrainingStrategy] =
-    useState<TrainingPatchStrategyId>(DEFAULT_TRAINING_STRATEGY);
-  const [fallbackToHeuristic, setFallbackToHeuristic] = useState(false);
-  const [missionState, setMissionState] = useState<MissionRunState>({ kind: "idle" });
-  const [trainingState, setTrainingState] = useState<TrainingRunState>({ kind: "idle" });
-  const [activeView, setActiveView] = useState<ActiveView>("mission");
+  const [runState, setRunState] = useState<RunState>({ kind: "idle" });
+  const [trainState, setTrainState] = useState<TrainState>({ kind: "idle" });
+  const [activeView, setActiveView] = useState<ActiveView>("run");
+  const [lastPolicy, setLastPolicy] = useState<AiPolicyMetadata | null>(null);
+  const [selectedRunAttemptId, setSelectedRunAttemptId] = useState<string | null>(null);
+  const [selectedTrainAttemptId, setSelectedTrainAttemptId] = useState<string | null>(null);
 
-  const isBusy = missionState.kind === "loading" || trainingState.kind === "loading";
+  const isBusy = runState.kind === "loading" || trainState.kind === "loading";
+  const hasTarget = target !== null;
 
-  const handleRunMission = async (): Promise<void> => {
-    const trimmed = missionText.trim();
+  const runData = runState.kind === "success" ? runState.data : undefined;
+  const trainData = trainState.kind === "success" ? trainState.data : undefined;
 
-    if (trimmed.length === 0) {
+  useEffect(() => {
+    if (runData) {
+      setSelectedRunAttemptId(resolveInitialSelectedAttemptId("run", runData));
+    }
+  }, [runData]);
+
+  useEffect(() => {
+    if (trainData) {
+      setSelectedTrainAttemptId(resolveInitialSelectedAttemptId("train", trainData));
+    }
+  }, [trainData]);
+
+  const activeAttemptPaths = useMemo(() => {
+    if (activeView === "run" && runData) {
+      return buildAttemptPathsFromRuns([runData.attempt], null);
+    }
+
+    if (activeView === "train" && trainData) {
+      return buildAttemptPathsFromRuns(trainData.runs, trainData.bestRun?.runId ?? null);
+    }
+
+    return [];
+  }, [activeView, runData, trainData]);
+
+  const activeSelectedAttemptId =
+    activeView === "run" ? selectedRunAttemptId : selectedTrainAttemptId;
+
+  const resolveRequestBody = (selectedTarget: MapTargetPoint) => ({
+    missionText: deriveMissionTextFromTarget(selectedTarget),
+    targetPoint: selectedTarget,
+  });
+
+  const handleRun = async (): Promise<void> => {
+    if (target === null) {
       return;
     }
 
-    setActiveView("mission");
-    setMissionState({ kind: "loading", missionText: trimmed });
+    setActiveView("run");
+    setRunState({ kind: "loading", target });
 
     try {
-      const data = await fetchMissionRun({
-        missionText: trimmed,
+      const data = await fetchAiRun({
+        ...resolveRequestBody(target),
         includeTelemetry: true,
       });
 
-      setMissionState({
-        kind: "success",
-        data,
-        requestLabel: trimmed,
-      });
+      setLastPolicy(data.policy.after);
+      setRunState({ kind: "success", data, target });
     } catch (error) {
-      if (error instanceof MissionRunRequestError) {
-        setMissionState({
-          kind: "error",
-          missionText: trimmed,
-          error: error.response,
-        });
+      if (error instanceof AiRunRequestError) {
+        setRunState({ kind: "error", target, error: error.response });
         return;
       }
 
-      setMissionState({
-        kind: "error",
-        missionText: trimmed,
-        error: buildNetworkError(error),
-      });
+      setRunState({ kind: "error", target, error: buildNetworkError(error) });
     }
   };
 
-  const handleRunTraining = async (): Promise<void> => {
-    const trimmed = missionText.trim();
-
-    if (trimmed.length === 0) {
+  const handleTrain = async (): Promise<void> => {
+    if (target === null) {
       return;
     }
 
-    const requestMeta: TrainingRequestMeta = {
-      strategy: trainingStrategy,
-      fallbackToHeuristic,
-      maxRuns,
-    };
-
-    setActiveView("training");
-    setTrainingState({ kind: "loading", missionText: trimmed, request: requestMeta });
+    setActiveView("train");
+    setTrainState({ kind: "loading", target, maxRuns });
 
     try {
-      const data = await fetchTrainingRun({
-        missionText: trimmed,
+      const data = await fetchAiTrain({
+        ...resolveRequestBody(target),
         maxRuns,
-        trainingStrategy,
-        fallbackToHeuristic,
       });
 
-      setTrainingState({
-        kind: "success",
-        data,
-        requestLabel: trimmed,
-        request: requestMeta,
-      });
+      setLastPolicy(data.policy.after);
+      setTrainState({ kind: "success", data, target, maxRuns });
     } catch (error) {
-      if (error instanceof TrainingRunRequestError) {
-        setTrainingState({
-          kind: "error",
-          missionText: trimmed,
-          error: error.response,
-          request: requestMeta,
-        });
+      if (error instanceof AiTrainRequestError) {
+        setTrainState({ kind: "error", target, maxRuns, error: error.response });
         return;
       }
 
-      setTrainingState({
-        kind: "error",
-        missionText: trimmed,
-        error: buildNetworkError(error),
-        request: requestMeta,
-      });
+      setTrainState({ kind: "error", target, maxRuns, error: buildNetworkError(error) });
     }
   };
 
-  const missionData = missionState.kind === "success" ? missionState.data : undefined;
-  const trainingData = trainingState.kind === "success" ? trainingState.data : undefined;
-  const trainingRequestMeta =
-    trainingState.kind === "success" ||
-    trainingState.kind === "error" ||
-    trainingState.kind === "loading"
-      ? trainingState.request
-      : undefined;
+  const handleSelectAttempt = (runId: string): void => {
+    if (activeView === "run") {
+      setSelectedRunAttemptId(runId);
+      return;
+    }
 
-  const viewportTraining = activeView === "training" && trainingData !== undefined;
-  const trackTargetMeters = viewportTraining
-    ? trainingData.targetDistanceMeters
-    : (missionData?.simulation.result.targetDistanceMeters ??
-      trainingData?.targetDistanceMeters ??
-      10);
-  const trackActualMeters = viewportTraining
-    ? trainingData.bestActualDistanceMeters
-    : (missionData?.simulation.result.actualDistanceMeters ??
-      trainingData?.initialActualDistanceMeters ??
-      0);
-  const trackProgress = Math.min(Math.max(trackActualMeters / trackTargetMeters, 0), 1);
+    setSelectedTrainAttemptId(runId);
+  };
 
-  const telemetryPreview =
-    missionData !== undefined
-      ? pickTelemetryPreview(
-          missionData.simulation.telemetry ?? missionData.simulation.result.telemetry,
-        )
-      : [];
+  const controllerHint =
+    runState.kind === "error" && runState.error.error.code === "AI_CONTROLLER_UNAVAILABLE"
+      ? "Start the optional controller (docker compose --profile ai-lab) and ensure the API can reach it."
+      : trainState.kind === "error" && trainState.error.error.code === "AI_CONTROLLER_UNAVAILABLE"
+        ? "Train requires the local AI controller. Start the ai-lab profile."
+        : null;
+
+  const controllerStatus = resolveProductControllerStatus({
+    hasSuccessfulRun: runState.kind === "success",
+    hasSuccessfulTrain: trainState.kind === "success",
+    ...(trainData ? { localAi: trainData.localAi } : {}),
+    controllerUnavailableError:
+      (runState.kind === "error" && runState.error.error.code === "AI_CONTROLLER_UNAVAILABLE") ||
+      (trainState.kind === "error" && trainState.error.error.code === "AI_CONTROLLER_UNAVAILABLE"),
+  });
 
   return (
-    <div className="runtime-lab">
+    <div className="runtime-lab runtime-lab--map">
       <section className="panel panel--runtime-mission">
-        <h2 className="panel__title">Mission Input</h2>
+        <h2 className="panel__title">2D Mission Lab</h2>
         <p className="panel__body panel__body--muted">
-          Enter a drive-distance command. Run a single pipeline or a training loop that updates
-          instructions via bounded patches.
+          Click the field to set a target. <strong>Run</strong> applies the latest AI policy
+          (inference only). <strong>Train</strong> runs the AI learning loop and may update the
+          policy. No strategy selection — internal safety recovery may apply when needed.
         </p>
-        <label className="runtime-field">
-          <span className="runtime-field__label">Mission text</span>
-          <textarea
-            className="runtime-input"
-            rows={3}
-            value={missionText}
-            onChange={(event) => setMissionText(event.target.value)}
-            placeholder='e.g. "drive 10 meters" or "проедь 10 метров"'
-            disabled={isBusy}
-          />
-        </label>
-        <label className="runtime-field">
-          <span className="runtime-field__label">Training strategy</span>
-          <select
-            className="runtime-input"
-            value={trainingStrategy}
-            onChange={(event) => setTrainingStrategy(event.target.value as TrainingPatchStrategyId)}
-            disabled={isBusy}
+
+        <AiProductStatusPanel
+          policy={lastPolicy}
+          controllerStatus={controllerStatus}
+          controllerHint={controllerHint}
+        />
+
+        <dl className="baseline-summary baseline-summary--compact">
+          <div className="baseline-summary__row">
+            <dt>Start pose</dt>
+            <dd>(0, 0) m · heading 0°</dd>
+          </div>
+          <div className="baseline-summary__row">
+            <dt>Target</dt>
+            <dd>{hasTarget ? formatTargetCoordinates(target) : "Not selected"}</dd>
+          </div>
+          {hasTarget ? (
+            <>
+              <div className="baseline-summary__row">
+                <dt>Distance to target</dt>
+                <dd>{formatMeters(distanceToTargetMeters(target))}</dd>
+              </div>
+              <div className="baseline-summary__row">
+                <dt>Success radius</dt>
+                <dd>{formatToleranceMeters(MISSION_MAP_SUCCESS_RADIUS_M)}</dd>
+              </div>
+              <div className="baseline-summary__row">
+                <dt>Derived mission</dt>
+                <dd className="mono-inline">{deriveMissionTextFromTarget(target)}</dd>
+              </div>
+            </>
+          ) : null}
+        </dl>
+
+        <div className="runtime-actions">
+          <button
+            type="button"
+            className="runtime-button runtime-button--primary"
+            onClick={() => void handleRun()}
+            disabled={isBusy || !hasTarget}
           >
-            {TRAINING_STRATEGY_OPTIONS.map((option) => (
-              <option key={option.id} value={option.id}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <span className="panel__body panel__body--muted">
-            {
-              TRAINING_STRATEGY_OPTIONS.find((option) => option.id === trainingStrategy)
-                ?.description
-            }
-          </span>
-        </label>
-        <label className="runtime-field runtime-field--checkbox">
-          <input
-            type="checkbox"
-            checked={fallbackToHeuristic}
-            onChange={(event) => setFallbackToHeuristic(event.target.checked)}
-            disabled={isBusy || trainingStrategy !== "local_ai"}
-          />
-          <span className="runtime-field__label">
-            Fall back to heuristic if local AI controller is unavailable
-          </span>
-        </label>
+            {runState.kind === "loading" ? "Running…" : "Run"}
+          </button>
+          <button
+            type="button"
+            className="runtime-button runtime-button--secondary"
+            onClick={() => void handleTrain()}
+            disabled={isBusy || !hasTarget}
+          >
+            {trainState.kind === "loading" ? "Training…" : "Train"}
+          </button>
+          <button
+            type="button"
+            className="runtime-button runtime-button--ghost"
+            onClick={() => setTarget(null)}
+            disabled={isBusy || !hasTarget}
+          >
+            Clear target
+          </button>
+        </div>
+
         <label className="runtime-field">
-          <span className="runtime-field__label">Training max runs</span>
+          <span className="runtime-field__label">Train max attempts</span>
           <input
             className="runtime-input runtime-input--compact"
             type="number"
@@ -312,271 +347,93 @@ export function MissionRuntimeLab() {
             disabled={isBusy}
           />
         </label>
-        <div className="runtime-actions">
-          <button
-            type="button"
-            className="runtime-button runtime-button--primary"
-            onClick={() => void handleRunMission()}
-            disabled={isBusy || missionText.trim().length === 0}
-          >
-            {missionState.kind === "loading" ? "Running mission…" : "Run mission"}
-          </button>
-          <button
-            type="button"
-            className="runtime-button runtime-button--secondary"
-            onClick={() => void handleRunTraining()}
-            disabled={isBusy || missionText.trim().length === 0}
-          >
-            {trainingState.kind === "loading" ? "Running training…" : "Run training"}
-          </button>
-        </div>
-        {missionState.kind === "loading" ? (
+
+        <details className="runtime-advanced">
+          <summary>Advanced / debug</summary>
+          <p className="panel__body panel__body--muted">
+            Optional mission text override for regression. Product path uses target coordinates; the
+            API derives drive distance from the selected point.
+          </p>
+          <label className="runtime-field">
+            <span className="runtime-field__label">Debug mission text</span>
+            <textarea
+              className="runtime-input"
+              rows={2}
+              value={debugMissionText}
+              onChange={(event) => setDebugMissionText(event.target.value)}
+              disabled={isBusy}
+            />
+          </label>
+        </details>
+
+        {runState.kind === "loading" ? (
           <p className="runtime-status runtime-status--loading" aria-live="polite">
-            Executing single pipeline for{" "}
-            <span className="mono-inline">{missionState.missionText}</span>
+            AI inference for target {formatTargetCoordinates(runState.target)}…
           </p>
         ) : null}
-        {trainingState.kind === "loading" ? (
+        {trainState.kind === "loading" ? (
           <p className="runtime-status runtime-status--loading" aria-live="polite">
-            Running instruction update loop for{" "}
-            <span className="mono-inline">{trainingState.missionText}</span> (
-            {formatTrainingStrategyId(trainingState.request.strategy)}, up to {maxRuns} runs)
+            AI training for target {formatTargetCoordinates(trainState.target)} (up to {maxRuns}{" "}
+            attempts)…
           </p>
         ) : null}
       </section>
 
       <section className="panel panel--runtime-viewport">
-        <h2 className="panel__title">Distance Snapshot</h2>
-        {viewportTraining || missionData ? (
-          <>
-            <div className="runtime-viewport-tabs">
-              <button
-                type="button"
-                className={`runtime-viewport-tab ${
-                  activeView === "mission" ? "runtime-viewport-tab--active" : ""
-                }`}
-                onClick={() => setActiveView("mission")}
-                disabled={missionData === undefined}
-              >
-                Single run
-              </button>
-              <button
-                type="button"
-                className={`runtime-viewport-tab ${
-                  activeView === "training" ? "runtime-viewport-tab--active" : ""
-                }`}
-                onClick={() => setActiveView("training")}
-                disabled={trainingData === undefined}
-              >
-                Training best instruction
-              </button>
-            </div>
-            <div className="runtime-track" aria-label="Distance snapshot">
-              <div className="runtime-track__line" />
-              <div
-                className="runtime-track__target"
-                aria-hidden="true"
-                title={`Target ${formatMeters(trackTargetMeters, 1)}`}
-              />
-              <div
-                className="runtime-track__car"
-                style={{ left: `calc(1rem + ${trackProgress} * (100% - 5rem))` }}
-                aria-hidden="true"
-                title={`Actual ${formatMeters(trackActualMeters)}`}
-              />
-            </div>
-            <dl className="baseline-summary baseline-summary--compact">
-              <div className="baseline-summary__row">
-                <dt>View</dt>
-                <dd>{viewportTraining ? "Training best instruction" : "Single run"}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Target</dt>
-                <dd>{formatMeters(trackTargetMeters, 1)}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Actual</dt>
-                <dd>{formatMeters(trackActualMeters)}</dd>
-              </div>
-              {viewportTraining && trainingData ? (
-                <div className="baseline-summary__row">
-                  <dt>Initial</dt>
-                  <dd>{formatMeters(trainingData.initialActualDistanceMeters)}</dd>
-                </div>
-              ) : null}
-            </dl>
-          </>
-        ) : (
-          <p className="panel__body panel__body--muted">
-            Run a mission or training session to see target vs actual distance. Training selects the
-            best known instruction after patches. Canvas replay arrives in EPIC-10.
-          </p>
-        )}
+        <h2 className="panel__title">Mission Field</h2>
+        <div className="runtime-viewport-tabs">
+          <button
+            type="button"
+            className={`runtime-viewport-tab ${activeView === "run" ? "runtime-viewport-tab--active" : ""}`}
+            onClick={() => setActiveView("run")}
+            disabled={runData === undefined}
+          >
+            Run result
+          </button>
+          <button
+            type="button"
+            className={`runtime-viewport-tab ${activeView === "train" ? "runtime-viewport-tab--active" : ""}`}
+            onClick={() => setActiveView("train")}
+            disabled={trainData === undefined}
+          >
+            Train result
+          </button>
+        </div>
+        <MissionMap2D
+          target={target}
+          onSelectTarget={setTarget}
+          disabled={isBusy}
+          attemptPaths={activeAttemptPaths}
+          selectedAttemptId={activeSelectedAttemptId}
+          onSelectAttempt={handleSelectAttempt}
+        />
       </section>
 
-      {missionState.kind === "error" ? (
-        <PipelineErrorPanel title="Mission Pipeline Error" error={missionState.error} />
+      {runState.kind === "error" ? (
+        <PipelineErrorPanel title="Run Error" error={runState.error} />
       ) : null}
 
-      {trainingState.kind === "error" ? (
-        <PipelineErrorPanel
-          title="Training Error"
-          error={trainingState.error}
-          {...(trainingState.error.error.code === "LOCAL_AI_UNAVAILABLE"
-            ? {
-                hint: "Start the optional controller (docker compose --profile ai-lab) or enable fallback to heuristic.",
-              }
-            : {})}
+      {trainState.kind === "error" ? (
+        <PipelineErrorPanel title="Train Error" error={trainState.error} />
+      ) : null}
+
+      {activeView === "run" && runData && selectedRunAttemptId ? (
+        <AttemptExplorer
+          mode="run"
+          data={runData}
+          target={target}
+          selectedAttemptId={selectedRunAttemptId}
+          onSelectAttempt={setSelectedRunAttemptId}
         />
       ) : null}
 
-      {missionData ? (
-        <>
-          <section className="panel panel--runtime-pipeline">
-            <h2 className="panel__title">Single Run — Pipeline Status</h2>
-            <div className="runtime-banner-row">
-              <span className="runtime-badge runtime-badge--success">Pipeline: completed</span>
-              <span
-                className={`runtime-badge ${
-                  missionData.pipeline.missionStatus === "success"
-                    ? "runtime-badge--success"
-                    : "runtime-badge--warning"
-                }`}
-              >
-                Mission: {missionData.pipeline.missionStatus}
-              </span>
-            </div>
-            <p className="panel__body panel__body--muted">
-              Pipeline success means every stage executed. Mission status reflects whether the
-              simulated robot reached the target band.
-            </p>
-            <ul className="runtime-phase-list">
-              {Object.entries(missionData.pipeline.phases).map(([phase, status]) => (
-                <li key={phase}>
-                  <span>{formatPhaseLabel(phase)}</span>
-                  <span className="runtime-badge runtime-badge--neutral">{status}</span>
-                </li>
-              ))}
-            </ul>
-          </section>
-
-          <section className="panel panel--runtime-intent">
-            <h2 className="panel__title">Single Run — Parsed Intent</h2>
-            <dl className="baseline-summary">
-              <div className="baseline-summary__row">
-                <dt>Source</dt>
-                <dd>{missionData.sourceText}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Type</dt>
-                <dd>{missionData.intent.type}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Direction</dt>
-                <dd>{missionData.intent.direction}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Distance</dt>
-                <dd>{formatDistanceMeters(missionData.intent.distanceMeters)}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Tolerance</dt>
-                <dd>{formatToleranceMeters(missionData.intent.toleranceMeters)}</dd>
-              </div>
-            </dl>
-          </section>
-
-          <section className="panel panel--runtime-script">
-            <h2 className="panel__title">Single Run — Generated Script</h2>
-            <StraightDriveSegmentationPanel script={missionData.script} />
-            <p className="panel__label">Pretty script</p>
-            <pre className="code-block">{missionData.prettyScript}</pre>
-            <p className="panel__label">Per-module commands</p>
-            <pre className="code-block code-block--compact">
-              {JSON.stringify(missionData.script.commands, null, 2)}
-            </pre>
-            <p className="panel__body panel__body--muted">
-              Strategy: <span className="mono-inline">{missionData.strategy.id}</span>
-            </p>
-          </section>
-
-          <section className="panel panel--runtime-result">
-            <h2 className="panel__title">Single Run — Simulation Result</h2>
-            <dl className="baseline-summary">
-              <div className="baseline-summary__row">
-                <dt>Sim status</dt>
-                <dd>{missionData.simulation.result.status}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Target</dt>
-                <dd>{formatMeters(missionData.simulation.result.targetDistanceMeters, 1)}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Actual</dt>
-                <dd>{formatMeters(missionData.simulation.result.actualDistanceMeters)}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Error</dt>
-                <dd>{formatSignedMeters(missionData.simulation.result.errorMeters)}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Duration</dt>
-                <dd>{formatDurationMs(missionData.simulation.result.durationMs)}</dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Battery used</dt>
-                <dd>
-                  {missionData.simulation.result.batteryUsedWh.toFixed(2)} Wh (
-                  {formatPercent(missionData.simulation.batteryUsedPercent)})
-                </dd>
-              </div>
-              <div className="baseline-summary__row">
-                <dt>Telemetry</dt>
-                <dd>{missionData.simulation.telemetrySummary.sampleCount} samples</dd>
-              </div>
-            </dl>
-            {missionData.simulation.reason ? (
-              <p className="sample-reason">{missionData.simulation.reason}</p>
-            ) : null}
-          </section>
-
-          <section className="panel panel--runtime-telemetry">
-            <h2 className="panel__title">Single Run — Telemetry Preview</h2>
-            <p className="panel__body panel__body--muted">
-              Compact preview (first {TELEMETRY_PREVIEW_HEAD} and last {TELEMETRY_PREVIEW_TAIL}{" "}
-              points). Full replay arrives in EPIC-10.
-            </p>
-            <div className="runtime-table-wrap">
-              <table className="runtime-table">
-                <thead>
-                  <tr>
-                    <th>timeMs</th>
-                    <th>distanceM</th>
-                    <th>velocity</th>
-                    <th>batteryWh</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {telemetryPreview.map((point, index) => (
-                    <tr key={`${point.timeMs}-${index}`}>
-                      <td>{point.timeMs}</td>
-                      <td>{point.distanceTravelledMeters.toFixed(3)}</td>
-                      <td>{point.velocityMps.toFixed(3)}</td>
-                      <td>{point.batteryRemainingWh.toFixed(2)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </section>
-        </>
-      ) : null}
-
-      {trainingData && trainingRequestMeta ? (
-        <TrainingResultsPanel
-          data={trainingData}
-          requestedStrategy={trainingRequestMeta.strategy}
-          requestedFallback={trainingRequestMeta.fallbackToHeuristic}
+      {activeView === "train" && trainData && selectedTrainAttemptId ? (
+        <AttemptExplorer
+          mode="train"
+          data={trainData}
+          target={target}
+          selectedAttemptId={selectedTrainAttemptId}
+          onSelectAttempt={setSelectedTrainAttemptId}
         />
       ) : null}
     </div>

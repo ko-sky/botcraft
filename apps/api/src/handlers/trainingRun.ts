@@ -57,6 +57,14 @@ export function resetTrainingRunHandlerDeps(): void {
   handlerDeps = {};
 }
 
+export function resolveTrainingLocalAiClient(env: Env): LocalAiControllerClient {
+  if (handlerDeps.createLocalAiControllerClient !== undefined) {
+    return handlerDeps.createLocalAiControllerClient(env);
+  }
+
+  return createLocalAiControllerClient(resolveLocalAiControllerConfig(env));
+}
+
 function buildTrainExperiences(sessionId: string, loopResult: TrainingLoopResult) {
   const experienceView = buildTrainingExperienceView(loopResult);
 
@@ -101,12 +109,7 @@ async function resolvePatchStrategy(params: {
     };
   }
 
-  const clientFactory =
-    handlerDeps.createLocalAiControllerClient !== undefined
-      ? () => handlerDeps.createLocalAiControllerClient!(params.env)
-      : () => createLocalAiControllerClient(resolveLocalAiControllerConfig(params.env));
-
-  const client = clientFactory();
+  const client = resolveTrainingLocalAiClient(params.env);
   const available = await client.isAvailable();
 
   if (!available) {

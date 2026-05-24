@@ -140,13 +140,27 @@ CONTROLLER_BASE_URL="${CONTROLLER_BASE_URL:-http://localhost:8081}"
 controller_health_status="$(curl -sS -o /dev/null -w '%{http_code}' "${CONTROLLER_BASE_URL}/health" 2>/dev/null || echo 000)"
 
 if [[ "$controller_health_status" == "200" ]]; then
-  echo "SKIP  POST /training/run local_ai unavailable — optional controller is running (stop ai-lab profile for baseline-only check)"
+  echo "SKIP  POST /training/run local_ai unavailable — optional controller is running (stop controller profile for baseline-only check)"
 else
   local_ai_unavailable="$(check_http POST /training/run 503 '{"missionText":"drive 10 meters","trainingStrategy":"local_ai","fallbackToHeuristic":false}')"
   if echo "$local_ai_unavailable" | grep -q 'LOCAL_AI_UNAVAILABLE'; then
     pass "POST /training/run local_ai unavailable without optional controller"
   else
     fail "POST /training/run expected LOCAL_AI_UNAVAILABLE when controller is not running"
+  fi
+
+  ai_run_unavailable="$(check_http POST /ai/run 503 '{"missionText":"drive 10 meters","targetPoint":{"x":10,"y":0}}')"
+  if echo "$ai_run_unavailable" | grep -q 'AI_CONTROLLER_UNAVAILABLE'; then
+    pass "POST /ai/run AI_CONTROLLER_UNAVAILABLE without optional controller"
+  else
+    fail "POST /ai/run expected AI_CONTROLLER_UNAVAILABLE when controller is not running"
+  fi
+
+  ai_train_unavailable="$(check_http POST /ai/train 503 '{"missionText":"drive 10 meters","targetPoint":{"x":10,"y":0},"maxRuns":3}')"
+  if echo "$ai_train_unavailable" | grep -q 'AI_CONTROLLER_UNAVAILABLE'; then
+    pass "POST /ai/train AI_CONTROLLER_UNAVAILABLE without optional controller"
+  else
+    fail "POST /ai/train expected AI_CONTROLLER_UNAVAILABLE when controller is not running"
   fi
 fi
 

@@ -4,7 +4,6 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from modubot_controller.app import app
 from modubot_controller.config import CONTROLLER_VERSION
 from modubot_controller.models import LocalAiControllerContext
 from modubot_controller.policy.constants import FEATURE_DIM
@@ -12,12 +11,6 @@ from modubot_controller.policy.features import extract_policy_features
 from modubot_controller.policy.store import get_policy_store, suggest_with_policy
 
 FIXTURES = Path(__file__).resolve().parent.parent / "examples"
-
-
-@pytest.fixture
-def client(isolated_policy_dir: Path) -> TestClient:
-    _ = isolated_policy_dir
-    return TestClient(app)
 
 
 def test_health(client: TestClient) -> None:
@@ -40,6 +33,7 @@ def test_metadata_reports_trainable_policy(client: TestClient) -> None:
     assert payload["checkpointLoaded"] is False
     assert payload["checkpointId"] == "policy-v0"
     assert payload["updateCount"] == 0
+    assert payload["isBaseline"] is True
     assert payload["totalExperienceCount"] == 0
     assert payload["activePolicyHeadId"] == "motor_duration_v1"
     assert payload["policyHeads"][0]["status"] == "trainable"
@@ -52,6 +46,9 @@ def test_suggest_returns_policy_version_used(client: TestClient, sample_suggest_
     payload = response.json()
     assert payload["policyVersionUsed"] == 0
     assert payload["checkpointIdUsed"] == "policy-v0"
+    assert payload["inferenceOnly"] is True
+    assert payload["trainingPerformed"] is False
+    assert payload["policyMetadata"]["isBaseline"] is True
     assert payload["activePolicyHeadId"] == "motor_duration_v1"
     assert payload["controllerVersion"] == CONTROLLER_VERSION
 

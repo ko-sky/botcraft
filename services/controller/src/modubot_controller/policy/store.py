@@ -197,6 +197,12 @@ class PolicyStore:
         context: LocalAiControllerContext,
         head_id: str = DEFAULT_POLICY_HEAD_ID,
     ) -> tuple[float, float, list[float]]:
+        """Forward-pass inference — read-only for persisted policy metadata.
+
+        Uses ``policy.eval()`` + ``torch.no_grad()``. May cache features in
+        memory for a subsequent ``/train`` call; does not write checkpoints or
+        increment ``policy_version`` / ``training_steps``.
+        """
         features = extract_policy_features(context)
         tensor = torch.tensor([features], dtype=torch.float32)
 

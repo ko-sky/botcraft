@@ -1,6 +1,6 @@
 # ModuBot Local AI Controller (EPIC-08 / EPIC-09)
 
-Optional **Python + PyTorch** service that proposes bounded instruction patches for the ModuBot training loop. Module-aware architecture with a trainable **motor duration head** (first head). EPIC-09 adds **policy checkpoint lifecycle**, real `/train` updates, and learning evidence fields. Does **not** execute robot commands, run simulation, or call the TypeScript API.
+Optional **Python + PyTorch** service that proposes bounded instruction patches for the ModuBot training loop. Module-aware architecture with a trainable **motor duration head** (first head). EPIC-09 adds **policy checkpoint lifecycle**, real `/train` updates, and learning evidence fields. **EPIC-10** product semantics: **`POST /suggest`** serves **Run** (inference-only, no checkpoint mutation); **`POST /train`** serves **Train** (learning). Does **not** execute robot commands, run simulation, or call the TypeScript API.
 
 ## Requirements
 
@@ -22,12 +22,12 @@ python -m modubot_controller.main
 
 Environment overrides:
 
-| Variable                         | Default                             | Purpose                                                     |
-| -------------------------------- | ----------------------------------- | ----------------------------------------------------------- |
-| `MODUBOT_CONTROLLER_HOST`        | `127.0.0.1`                         | Bind host                                                   |
-| `MODUBOT_CONTROLLER_PORT`        | `8081`                              | Bind port                                                   |
-| `MODUBOT_POLICY_STATE_DIR`       | `services/controller/.local/policy` | Checkpoint + metadata (gitignored)                          |
-| `MODUBOT_EXPERIENCE_LOG_ENABLED` | `1`                                 | Append train summaries to `experiences/train_updates.jsonl` |
+| Variable                         | Default                             | Purpose                                                      |
+| -------------------------------- | ----------------------------------- | ------------------------------------------------------------ |
+| `MODUBOT_CONTROLLER_HOST`        | `127.0.0.1`                         | Bind host                                                    |
+| `MODUBOT_CONTROLLER_PORT`        | `8081`                              | Bind port                                                    |
+| `MODUBOT_POLICY_STATE_DIR`       | `services/controller/.local/policy` | Checkpoint + metadata (gitignored)                           |
+| `MODUBOT_EXPERIENCE_LOG_ENABLED` | `1`                                 | Append train summaries to `experiences/train_updates.jsonl`  |
 | `MODUBOT_ENABLE_DEV_RESET`       | _(unset / false)_                   | Enable dev-only `POST /learning/reset` (never in production) |
 
 ## Architecture — Module Instruction Policy
@@ -49,18 +49,37 @@ Future heads (speed, camera, …) plug into `ModuleInstructionPolicy.heads` with
 
 ## Endpoints
 
-| Method | Path               | Description                                      |
-| ------ | ------------------ | ------------------------------------------------ |
-| `GET`  | `/health`          | Liveness + training mode                         |
-| `GET`  | `/metadata`        | Policy state: version, checkpoint, update counts |
-| `GET`  | `/learning/status` | Read-only learning progress + last JSONL entry   |
-| `POST` | `/learning/reset`  | **Dev only** — archive checkpoint, reset to baseline (`MODUBOT_ENABLE_DEV_RESET=true`) |
-| `POST` | `/suggest`         | Context → proposal + `policyVersionUsed`         |
-| `POST` | `/train`           | Experiences → checkpoint lifecycle fields        |
+| Method | Path               | Mode          | Description                                                         |
+| ------ | ------------------ | ------------- | ------------------------------------------------------------------- |
+| `GET`  | `/health`          | read-only     | Liveness + training mode                                            |
+| `GET`  | `/metadata`        | read-only     | Policy state: version, checkpoint, update counts, `isBaseline`      |
+| `GET`  | `/learning/status` | read-only     | Learning progress + last JSONL entry + checkpoint flags             |
+| `POST` | `/learning/reset`  | mutate        | **Dev only** — archive checkpoint, reset to baseline                |
+| `POST` | `/suggest`         | **inference** | Context → proposal; **never** updates weights or checkpoints        |
+| `POST` | `/train`           | **learning**  | Experiences → checkpoint lifecycle; **only** mutating learning path |
 
-`GET /metadata` returns `policyVersion`, `checkpointId`, `checkpointPath`, `updateCount`, `totalExperienceCount`, `lastUpdatedAt`, `lastRewardMean`, `lastLossValue`, `activePolicyHeadId`, `trainingSteps`, `checkpointLoaded`.
+### Inference vs training (EPIC-10 Stream C)
 
-`GET /learning/status` adds `trainingSteps`, `lastAcceptedScale` (from the last applied train update when available), and `lastTrainUpdate` JSONL summary.
+| Path            | Mutates policy?               | Weight update? | `policyVersion` bump? | Checkpoint write? |
+| --------------- | ----------------------------- | -------------- | --------------------- | ----------------- |
+| `POST /suggest` | **No**                        | No             | No                    | No                |
+| `POST /train`   | **Yes** (when update applied) | Yes            | Yes                   | Yes               |
+
+**Run flow (API `POST /ai/run`):** API calls `/metadata` → `/suggest` → simulation. Controller `/suggest` is read-only; response includes `inferenceOnly: true`, `trainingPerformed: false`, and `policyMetadata` snapshot.
+
+**Train flow (API `POST /ai/train`):** API loops `/suggest` (inference per attempt) then `POST /train` with experiences. Only `/train` increments `trainingSteps`, may bump `policyVersion`, and persists `module_policy.pt`.
+
+`/suggest` may cache feature vectors in memory for the next `/train` on the same session — this does **not** change persisted metadata. The controller verifies metadata before/after each suggest and returns 500 if an invariant is violated.
+
+Suggest request accepts optional `inferenceOnly: true` (default). Response fields:
+
+- `policyVersionUsed`, `checkpointIdUsed` — checkpoint used for the proposal
+- `policyMetadata` — full snapshot: `policyVersion`, `checkpointId`, `trainingSteps`, `updateCount`, `checkpointLoaded`, `isBaseline`, `lastUpdatedAt`, `lastRewardMean`, `lastLossValue`
+- `trainingPerformed: false` — always false for `/suggest`
+
+`GET /metadata` returns `policyVersion`, `checkpointId`, `checkpointPath`, `updateCount`, `totalExperienceCount`, `lastUpdatedAt`, `lastRewardMean`, `lastLossValue`, `activePolicyHeadId`, `trainingSteps`, `checkpointLoaded`, `isBaseline`.
+
+`GET /learning/status` adds `checkpointLoaded`, `isBaseline`, `trainingSteps`, `lastAcceptedScale` (from the last applied train update when available), and `lastTrainUpdate` JSONL summary.
 
 Successful train updates append a compact summary to `MODUBOT_POLICY_STATE_DIR/experiences/train_updates.jsonl` (gitignored). Set `MODUBOT_EXPERIENCE_LOG_ENABLED=0` to disable file writes.
 

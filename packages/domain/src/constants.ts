@@ -15,3 +15,13 @@ export const DEFAULT_MAX_DURATION_MS = 120_000;
 
 /** Default success tolerance band (meters) for MVP drive-distance missions. */
 export const DEFAULT_MISSION_TOLERANCE_METERS = 0.2;
+
+/** Default 2D lab world identifier (EPIC-10 Stream D). */
+export const DEFAULT_WORLD2D_ID = "mvp_lab_flat" as const;
+
+/** Default flat lab bounds — no obstacles. */
+export const DEFAULT_WORLD2D_WIDTH_METERS = 50;
+
+export const DEFAULT_WORLD2D_HEIGHT_METERS = 50;
+
+export const DEFAULT_WORLD2D_ORIGIN = { x: 0, y: 0 } as const;

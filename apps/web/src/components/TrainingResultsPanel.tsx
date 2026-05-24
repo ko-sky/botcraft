@@ -1,3 +1,7 @@
+/**
+ * Legacy debug panel for POST /training/run regression.
+ * Not mounted in the EPIC-10 product UI — MissionRuntimeLab uses AttemptExplorer (AI-only).
+ */
 "use client";
 
 import { formatImprovementSummaryCopy, formatStopReason } from "../lib/improvement-formatters";
@@ -9,6 +13,7 @@ import {
   formatTrainUpdateStatus,
   formatTrainingStrategyId,
 } from "../lib/local-ai-formatters";
+import { formatProductInstructionSource } from "../lib/product-ai-formatters";
 import {
   buildScriptCommandDiff,
   formatPatchSource,
@@ -20,8 +25,14 @@ import { StraightDriveSegmentationPanel } from "./StraightDriveSegmentationPanel
 
 type TrainingResultsPanelProps = {
   data: TrainingRunSuccessData;
-  requestedStrategy: TrainingPatchStrategyId;
-  requestedFallback: boolean;
+  requestedStrategy?: TrainingPatchStrategyId;
+  requestedFallback?: boolean;
+  productAiMode?: boolean;
+  policyMetadata?: {
+    before: { policyVersion: number; checkpointId?: string };
+    after: { policyVersion: number; checkpointId?: string };
+    trainUpdateApplied: boolean;
+  };
 };
 
 function formatPatchChangeSummary(
@@ -37,6 +48,8 @@ export function TrainingResultsPanel({
   data,
   requestedStrategy,
   requestedFallback,
+  productAiMode = false,
+  policyMetadata,
 }: TrainingResultsPanelProps) {
   const bestRunRecord =
     data.bestRun !== null ? data.runs.find((run) => run.runId === data.bestRun?.runId) : undefined;
@@ -47,14 +60,16 @@ export function TrainingResultsPanel({
       ? buildScriptCommandDiff(data.initialScript, data.bestScript)
       : "No instruction update — best run kept the initial compile.";
 
-  const patchSourceLabel = formatPatchSource(data.trainingStrategy.patchSource);
+  const patchSourceLabel = productAiMode
+    ? formatProductInstructionSource(data.trainingStrategy.patchSource)
+    : formatPatchSource(data.trainingStrategy.patchSource);
   const aiPatches = data.appliedInstructionPatches.filter(
     (patch) => patch.source === "ai_controller",
   );
   const usedFallback =
     data.localAi.enabled && !data.localAi.available && "usedFallback" in data.localAi;
 
-  const selfLearning = buildSelfLearningEvidenceView(data.localAi, requestedStrategy);
+  const selfLearning = buildSelfLearningEvidenceView(data.localAi, requestedStrategy ?? "local_ai");
 
   return (
     <>
@@ -79,11 +94,19 @@ export function TrainingResultsPanel({
           <span className="runtime-badge runtime-badge--neutral">
             Patch source: {patchSourceLabel}
           </span>
-          <span className="runtime-badge runtime-badge--neutral">
-            Requested: {formatTrainingStrategyId(requestedStrategy)}
-          </span>
-          {usedFallback ? (
+          {!productAiMode && requestedStrategy ? (
+            <span className="runtime-badge runtime-badge--neutral">
+              Requested: {formatTrainingStrategyId(requestedStrategy)}
+            </span>
+          ) : null}
+          {!productAiMode && usedFallback ? (
             <span className="runtime-badge runtime-badge--warning">Heuristic fallback used</span>
+          ) : null}
+          {productAiMode && usedFallback ? (
+            <span className="runtime-badge runtime-badge--warning">Safety recovery used</span>
+          ) : null}
+          {productAiMode ? (
+            <span className="runtime-badge runtime-badge--neutral">Mode: AI learning</span>
           ) : null}
           {data.improvementSummary.reachedTarget ? (
             <span className="runtime-badge runtime-badge--success">Target reached</span>
@@ -98,6 +121,27 @@ export function TrainingResultsPanel({
           <p className="panel__body panel__body--muted">{data.stopMessage}</p>
         ) : null}
         <dl className="baseline-summary">
+          {productAiMode && policyMetadata ? (
+            <>
+              <div className="baseline-summary__row">
+                <dt>Policy before → after</dt>
+                <dd>
+                  v{policyMetadata.before.policyVersion}
+                  {policyMetadata.before.checkpointId
+                    ? ` (${policyMetadata.before.checkpointId})`
+                    : ""}{" "}
+                  → v{policyMetadata.after.policyVersion}
+                  {policyMetadata.after.checkpointId
+                    ? ` (${policyMetadata.after.checkpointId})`
+                    : ""}
+                </dd>
+              </div>
+              <div className="baseline-summary__row">
+                <dt>Train update applied</dt>
+                <dd>{policyMetadata.trainUpdateApplied ? "Yes" : "No"}</dd>
+              </div>
+            </>
+          ) : null}
           <div className="baseline-summary__row">
             <dt>Session</dt>
             <dd className="mono-inline">{data.sessionId}</dd>
@@ -106,22 +150,32 @@ export function TrainingResultsPanel({
             <dt>Runs</dt>
             <dd>{data.improvementSummary.runCount}</dd>
           </div>
+          {!productAiMode && requestedStrategy ? (
+            <div className="baseline-summary__row">
+              <dt>Requested strategy</dt>
+              <dd>{formatTrainingStrategyId(requestedStrategy)}</dd>
+            </div>
+          ) : null}
           <div className="baseline-summary__row">
-            <dt>Requested strategy</dt>
-            <dd>{formatTrainingStrategyId(requestedStrategy)}</dd>
-          </div>
-          <div className="baseline-summary__row">
-            <dt>Applied patch strategy</dt>
+            <dt>{productAiMode ? "Instruction patch source" : "Applied patch strategy"}</dt>
             <dd>
-              <span className="mono-inline">{data.trainingStrategy.id}</span>
-              {" — "}
-              {data.trainingStrategy.description}
+              {productAiMode ? (
+                patchSourceLabel
+              ) : (
+                <>
+                  <span className="mono-inline">{data.trainingStrategy.id}</span>
+                  {" — "}
+                  {data.trainingStrategy.description}
+                </>
+              )}
             </dd>
           </div>
-          <div className="baseline-summary__row">
-            <dt>Fallback allowed</dt>
-            <dd>{requestedFallback ? "Yes" : "No"}</dd>
-          </div>
+          {!productAiMode ? (
+            <div className="baseline-summary__row">
+              <dt>Fallback allowed</dt>
+              <dd>{requestedFallback ? "Yes" : "No"}</dd>
+            </div>
+          ) : null}
           <div className="baseline-summary__row">
             <dt>Target</dt>
             <dd>{formatMeters(data.targetDistanceMeters, 1)}</dd>
@@ -186,7 +240,7 @@ export function TrainingResultsPanel({
           )}
           {usedFallback ? (
             <span className="runtime-badge runtime-badge--warning">
-              Fallback to heuristic optimizer
+              {productAiMode ? "Safety recovery used" : "Fallback to heuristic optimizer"}
             </span>
           ) : null}
         </div>
@@ -249,80 +303,82 @@ export function TrainingResultsPanel({
         ) : null}
       </section>
 
-      <section className="panel panel--runtime-training-self-learning">
-        <h2 className="panel__title">Self-Learning Evidence</h2>
-        <p className="panel__body panel__body--muted">{selfLearning.headline}</p>
-        <div className="runtime-banner-row">
-          <span className="runtime-badge runtime-badge--neutral">
-            Strategy: {selfLearning.strategyLabel}
-          </span>
-          <span className={`runtime-badge runtime-badge--${selfLearning.controllerStatusTone}`}>
-            Controller: {selfLearning.controllerStatusLabel}
-          </span>
-          {selfLearning.isFallback ? (
-            <span className="runtime-badge runtime-badge--warning">Fallback to heuristic</span>
-          ) : null}
-          {selfLearning.trainUpdateLabel === "Policy updated" ? (
-            <span className="runtime-badge runtime-badge--success">Policy updated</span>
-          ) : null}
-        </div>
-        <dl className="baseline-summary">
-          <div className="baseline-summary__row">
-            <dt>Strategy</dt>
-            <dd>{selfLearning.strategyLabel}</dd>
+      {!productAiMode ? (
+        <section className="panel panel--runtime-training-self-learning">
+          <h2 className="panel__title">Self-Learning Evidence</h2>
+          <p className="panel__body panel__body--muted">{selfLearning.headline}</p>
+          <div className="runtime-banner-row">
+            <span className="runtime-badge runtime-badge--neutral">
+              Strategy: {selfLearning.strategyLabel}
+            </span>
+            <span className={`runtime-badge runtime-badge--${selfLearning.controllerStatusTone}`}>
+              Controller: {selfLearning.controllerStatusLabel}
+            </span>
+            {selfLearning.isFallback ? (
+              <span className="runtime-badge runtime-badge--warning">Fallback to heuristic</span>
+            ) : null}
+            {selfLearning.trainUpdateLabel === "Policy updated" ? (
+              <span className="runtime-badge runtime-badge--success">Policy updated</span>
+            ) : null}
           </div>
-          <div className="baseline-summary__row">
-            <dt>Controller status</dt>
-            <dd>{selfLearning.controllerStatusLabel}</dd>
-          </div>
-          {selfLearning.showLearningDetails ? (
-            <>
-              {selfLearning.policyVersionLabel !== null ? (
-                <div className="baseline-summary__row">
-                  <dt>Policy version</dt>
-                  <dd className="mono-inline">{selfLearning.policyVersionLabel}</dd>
-                </div>
-              ) : null}
-              {selfLearning.trainUpdateLabel !== null ? (
-                <div className="baseline-summary__row">
-                  <dt>Train update</dt>
-                  <dd>{selfLearning.trainUpdateLabel}</dd>
-                </div>
-              ) : null}
-              {selfLearning.experienceCount !== null ? (
-                <div className="baseline-summary__row">
-                  <dt>Experience count</dt>
-                  <dd>{selfLearning.experienceCount}</dd>
-                </div>
-              ) : null}
-              {selfLearning.rewardMean !== null ? (
-                <div className="baseline-summary__row">
-                  <dt>Reward mean</dt>
-                  <dd className="mono-inline">{selfLearning.rewardMean.toFixed(3)}</dd>
-                </div>
-              ) : null}
-              {selfLearning.lossValue !== null ? (
-                <div className="baseline-summary__row">
-                  <dt>Loss</dt>
-                  <dd className="mono-inline">{selfLearning.lossValue.toFixed(4)}</dd>
-                </div>
-              ) : null}
-              {selfLearning.checkpointId !== null ? (
-                <div className="baseline-summary__row">
-                  <dt>Checkpoint</dt>
-                  <dd className="mono-inline">{selfLearning.checkpointId}</dd>
-                </div>
-              ) : null}
-              {selfLearning.nextSessionHint !== null ? (
-                <div className="baseline-summary__row">
-                  <dt>Next session</dt>
-                  <dd>{selfLearning.nextSessionHint}</dd>
-                </div>
-              ) : null}
-            </>
-          ) : null}
-        </dl>
-      </section>
+          <dl className="baseline-summary">
+            <div className="baseline-summary__row">
+              <dt>Strategy</dt>
+              <dd>{selfLearning.strategyLabel}</dd>
+            </div>
+            <div className="baseline-summary__row">
+              <dt>Controller status</dt>
+              <dd>{selfLearning.controllerStatusLabel}</dd>
+            </div>
+            {selfLearning.showLearningDetails ? (
+              <>
+                {selfLearning.policyVersionLabel !== null ? (
+                  <div className="baseline-summary__row">
+                    <dt>Policy version</dt>
+                    <dd className="mono-inline">{selfLearning.policyVersionLabel}</dd>
+                  </div>
+                ) : null}
+                {selfLearning.trainUpdateLabel !== null ? (
+                  <div className="baseline-summary__row">
+                    <dt>Train update</dt>
+                    <dd>{selfLearning.trainUpdateLabel}</dd>
+                  </div>
+                ) : null}
+                {selfLearning.experienceCount !== null ? (
+                  <div className="baseline-summary__row">
+                    <dt>Experience count</dt>
+                    <dd>{selfLearning.experienceCount}</dd>
+                  </div>
+                ) : null}
+                {selfLearning.rewardMean !== null ? (
+                  <div className="baseline-summary__row">
+                    <dt>Reward mean</dt>
+                    <dd className="mono-inline">{selfLearning.rewardMean.toFixed(3)}</dd>
+                  </div>
+                ) : null}
+                {selfLearning.lossValue !== null ? (
+                  <div className="baseline-summary__row">
+                    <dt>Loss</dt>
+                    <dd className="mono-inline">{selfLearning.lossValue.toFixed(4)}</dd>
+                  </div>
+                ) : null}
+                {selfLearning.checkpointId !== null ? (
+                  <div className="baseline-summary__row">
+                    <dt>Checkpoint</dt>
+                    <dd className="mono-inline">{selfLearning.checkpointId}</dd>
+                  </div>
+                ) : null}
+                {selfLearning.nextSessionHint !== null ? (
+                  <div className="baseline-summary__row">
+                    <dt>Next session</dt>
+                    <dd>{selfLearning.nextSessionHint}</dd>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </dl>
+        </section>
+      ) : null}
 
       <section className="panel panel--runtime-training-history">
         <h2 className="panel__title">Run History</h2>

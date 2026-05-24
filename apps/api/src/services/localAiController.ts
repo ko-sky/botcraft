@@ -69,7 +69,11 @@ export function createLocalAiControllerClient(
       }
     },
 
-    async suggest(context: LocalAiControllerContext, requestId?: string): Promise<unknown> {
+    async suggest(
+      context: LocalAiControllerContext,
+      requestId?: string,
+      options?: { inferenceOnly?: boolean },
+    ): Promise<unknown> {
       try {
         const response = await fetchWithTimeout(
           `${config.baseUrl}/suggest`,
@@ -78,6 +82,7 @@ export function createLocalAiControllerClient(
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               context,
+              inferenceOnly: options?.inferenceOnly ?? true,
               ...(requestId !== undefined ? { requestId } : {}),
             }),
           },

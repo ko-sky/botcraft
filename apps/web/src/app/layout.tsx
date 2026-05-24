@@ -6,7 +6,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: `${MODUBOT_APP_NAME} — ${MODUBOT_MVP_NAME}`,
-  description: "ModuBot Training Lab — robotics control simulation workspace",
+  description: "ModuBot 2D Mission Lab — AI Run and Train product workspace",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

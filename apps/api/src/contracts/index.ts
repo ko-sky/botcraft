@@ -96,3 +96,17 @@ export {
   type TrainingRunResponseData,
   type TrainingRunSuccessResponse,
 } from "./trainingApi.js";
+
+export {
+  AI_API_ROUTES,
+  aiRunRequestSchema,
+  aiRunResponseDataSchema,
+  aiTrainRequestSchema,
+  aiTrainResponseDataSchema,
+  parseAiRunRequest,
+  parseAiTrainRequest,
+  type AiRunRequest,
+  type AiRunResponseData,
+  type AiTrainRequest,
+  type AiTrainResponseData,
+} from "./aiApi.js";
