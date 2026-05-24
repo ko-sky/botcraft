@@ -45,14 +45,36 @@ export type LocalAiDisabledCompatibility = {
   reason: "not_implemented" | "not_configured";
 };
 
+export type LocalAiLearningEvidence = {
+  trainCalled: boolean;
+  updateApplied: boolean;
+  experienceCount: number;
+  rewardMean?: number;
+  lossValue?: number | null;
+  skippedReason?: string | null;
+};
+
+export type LocalAiControllerEvidence = {
+  controllerVersion: string;
+  activePolicyHeadId: "motor_duration_v1";
+  policyVersionBefore: number;
+  policyVersionAfter: number;
+  checkpointIdBefore: string;
+  checkpointIdAfter: string;
+};
+
 export type LocalAiActiveCompatibility = {
   enabled: true;
   available: true;
+  strategy?: "local_ai";
+  usedFallback?: false;
   controllerVersion?: string;
   trainingSteps: number;
   policyVersion: number;
   experiencesSubmitted: number;
   trainUpdateStatus: "accepted" | "accepted_stub" | "skipped" | "failed";
+  controller?: LocalAiControllerEvidence;
+  learning?: LocalAiLearningEvidence;
 };
 
 export type LocalAiFallbackCompatibility = {
@@ -60,6 +82,8 @@ export type LocalAiFallbackCompatibility = {
   available: false;
   reason: "unavailable";
   usedFallback: true;
+  strategy?: "heuristic";
+  learning?: LocalAiLearningEvidence;
 };
 
 export type LocalAiCompatibility =

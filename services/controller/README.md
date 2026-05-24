@@ -1,6 +1,6 @@
-# ModuBot Local AI Controller (EPIC-08)
+# ModuBot Local AI Controller (EPIC-08 / EPIC-09)
 
-Optional **Python + PyTorch** service that proposes bounded instruction patches for the ModuBot training loop. Module-aware architecture with a trainable **motor duration head** (first head). Does **not** execute robot commands, run simulation, or call the TypeScript API.
+Optional **Python + PyTorch** service that proposes bounded instruction patches for the ModuBot training loop. Module-aware architecture with a trainable **motor duration head** (first head). EPIC-09 adds **policy checkpoint lifecycle**, real `/train` updates, and learning evidence fields. Does **not** execute robot commands, run simulation, or call the TypeScript API.
 
 ## Requirements
 
@@ -22,11 +22,12 @@ python -m modubot_controller.main
 
 Environment overrides:
 
-| Variable                   | Default                             | Purpose                            |
-| -------------------------- | ----------------------------------- | ---------------------------------- |
-| `MODUBOT_CONTROLLER_HOST`  | `127.0.0.1`                         | Bind host                          |
-| `MODUBOT_CONTROLLER_PORT`  | `8081`                              | Bind port                          |
-| `MODUBOT_POLICY_STATE_DIR` | `services/controller/.local/policy` | Checkpoint + metadata (gitignored) |
+| Variable                         | Default                             | Purpose                                                     |
+| -------------------------------- | ----------------------------------- | ----------------------------------------------------------- |
+| `MODUBOT_CONTROLLER_HOST`        | `127.0.0.1`                         | Bind host                                                   |
+| `MODUBOT_CONTROLLER_PORT`        | `8081`                              | Bind port                                                   |
+| `MODUBOT_POLICY_STATE_DIR`       | `services/controller/.local/policy` | Checkpoint + metadata (gitignored)                          |
+| `MODUBOT_EXPERIENCE_LOG_ENABLED` | `1`                                 | Append train summaries to `experiences/train_updates.jsonl` |
 
 ## Architecture — Module Instruction Policy
 
@@ -47,14 +48,17 @@ Future heads (speed, camera, …) plug into `ModuleInstructionPolicy.heads` with
 
 ## Endpoints
 
-| Method | Path        | Description                                    |
-| ------ | ----------- | ---------------------------------------------- |
-| `GET`  | `/health`   | Liveness + training mode                       |
-| `GET`  | `/metadata` | Policy version, training steps, head status    |
-| `POST` | `/suggest`  | Context → bounded patch proposal (uses policy) |
-| `POST` | `/train`    | Experience batch → updates weights + metadata  |
+| Method | Path               | Description                                      |
+| ------ | ------------------ | ------------------------------------------------ |
+| `GET`  | `/health`          | Liveness + training mode                         |
+| `GET`  | `/metadata`        | Policy state: version, checkpoint, update counts |
+| `GET`  | `/learning/status` | Read-only learning progress + last JSONL entry   |
+| `POST` | `/suggest`         | Context → proposal + `policyVersionUsed`         |
+| `POST` | `/train`           | Experiences → checkpoint lifecycle fields        |
 
-`GET /metadata` returns `policyVersion`, `trainingSteps`, `checkpointLoaded`, `trainingMode`.
+`GET /metadata` returns `policyVersion`, `checkpointId`, `checkpointPath`, `updateCount`, `totalExperienceCount`, `lastUpdatedAt`, `lastRewardMean`, `lastLossValue`, `activePolicyHeadId`, `trainingSteps`, `checkpointLoaded`.
+
+Successful train updates append a compact summary to `MODUBOT_POLICY_STATE_DIR/experiences/train_updates.jsonl` (gitignored). Set `MODUBOT_EXPERIENCE_LOG_ENABLED=0` to disable file writes.
 
 ### Suggest
 
@@ -92,6 +96,21 @@ Optional experience fields for richer learning (Stream C alignment):
 
 Checkpoints saved to `MODUBOT_POLICY_STATE_DIR` (gitignored).
 
+**Train response fields** (EPIC-09): `updateApplied`, `policyVersionBefore`, `policyVersionAfter`, `checkpointIdBefore`, `checkpointIdAfter`, `experienceCount`, `rewardMean`, `lossValue`, `skippedReason`, `weightUpdates`, `parameterDeltaNorm`.
+
+### Reset policy store (dev / tests only)
+
+There is **no HTTP reset endpoint**. Tests and local dev use the Python helper to rebind the in-process store (does not delete files on disk):
+
+```python
+from modubot_controller.policy.store import reset_policy_store
+from pathlib import Path
+
+reset_policy_store(Path("services/controller/.local/policy"))  # fresh store for that dir
+```
+
+To wipe checkpoints manually, remove files under `MODUBOT_POLICY_STATE_DIR` (or the Docker volume `controller_policy_data`).
+
 ## Docker (optional ai-lab profile)
 
 Controller runs in Docker only when the **ai-lab** profile is enabled — baseline compose remains **web + api** only.
@@ -102,6 +121,9 @@ docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d 
 
 # Smoke (controller + local_ai training via API)
 pnpm docker:smoke:ai-lab
+
+# Multi-session learning proof (session 1 train → session 2 uses updated policy)
+pnpm docker:smoke:learning
 ```
 
 Policy checkpoints persist in the named volume `controller_policy_data` (not committed to git). Host dev uses gitignored `services/controller/.local/policy`.
@@ -111,7 +133,8 @@ Policy checkpoints persist in the named volume `controller_policy_data` (not com
 ```bash
 pytest
 bash scripts/smoke.sh   # metadata before/after train, suggest scale change
-pnpm docker:smoke:ai-lab   # from repo root, requires ai-lab compose
+pnpm docker:smoke:ai-lab      # from repo root, requires ai-lab compose
+pnpm docker:smoke:learning    # multi-session checkpoint/version verification
 ```
 
 **Not part of CI** — TypeScript monorepo gates do not require this service.
@@ -125,6 +148,7 @@ pnpm docker:smoke:ai-lab   # from repo root, requires ai-lab compose
 
 ## Related
 
+- [EPIC-09 completion report](../../docs/reports/EPIC-09.md) — self-learning loop
 - [EPIC-08 boundary doc](../../docs/architecture-local-ai-controller-boundary-epic-08.md)
 - `@modubot/training` experience/reward layer (`packages/training/src/experience/`)
 - `apps/api` — `POST /training/run` with `trainingStrategy: local_ai`

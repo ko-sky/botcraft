@@ -10,6 +10,7 @@ import { drive10mMissionIntent } from "@modubot/domain";
 import { createDefaultTrainingConfig } from "../../schemas/config.js";
 import { LOCAL_AI_CONTROLLER_STRATEGY_ID } from "../constants.js";
 import type { LocalAiControllerClient } from "../client/types.js";
+import { createMockLocalAiTrainResult } from "../client/testFixtures.js";
 import { createLocalAiControllerPatchStrategy } from "../strategy/localAiControllerPatchStrategy.js";
 import { runTrainingLoop } from "../../loop/runTrainingLoop.js";
 
@@ -48,15 +49,12 @@ describe("local AI loop safety", () => {
           ],
         },
       }),
-      train: async () => ({
-        status: "accepted_stub",
-        message: "ok",
-        policyHeadId: "motor_duration_v1",
-        weightsUpdated: false,
-        experienceCount: 0,
-        policyVersion: 0,
-        trainingSteps: 0,
-      }),
+      train: async () =>
+        createMockLocalAiTrainResult({
+          experienceCount: 0,
+          policyVersion: 0,
+          policyVersionAfter: 0,
+        }),
       getMetadata: async () => ({
         version: "0.1.0",
         strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,
@@ -120,15 +118,12 @@ describe("local AI loop safety", () => {
           },
         };
       },
-      train: async () => ({
-        status: "accepted_stub",
-        message: "ok",
-        policyHeadId: "motor_duration_v1",
-        weightsUpdated: false,
-        experienceCount: 0,
-        policyVersion: 0,
-        trainingSteps: 0,
-      }),
+      train: async () =>
+        createMockLocalAiTrainResult({
+          experienceCount: 0,
+          policyVersion: 0,
+          policyVersionAfter: 0,
+        }),
       getMetadata: async () => ({
         version: "0.1.0",
         strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,

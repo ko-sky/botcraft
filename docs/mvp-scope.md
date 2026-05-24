@@ -12,11 +12,11 @@ The two-motor car (`simple_car_v1`) is the **first educational case**, not the a
 
 **Learning maturity (current):**
 
-| Level | Description | Status |
-| ----- | ----------- | ------ |
-| **A** | Heuristic training loop (EPIC-07) | **DONE** |
-| **B** | Optional local trainable controller (EPIC-08) | **DONE** |
-| **C** | LLM engineering critic (Ollama / n8n) | **Post-MVP (EPIC-14)** — not required for visual MVP |
+| Level | Description                                   | Status                                     |
+| ----- | --------------------------------------------- | ------------------------------------------ |
+| **A** | Heuristic training loop (EPIC-07)             | **DONE**                                   |
+| **B** | Optional local trainable controller (EPIC-08) | **DONE**                                   |
+| **C** | LLM engineering critic (Ollama / n8n)         | **Post-MVP** — not required for visual MVP |
 
 The MVP demonstrates learning through **repeated simulation attempts and validated instruction patches**, not through chat-like LLM reasoning. See [ai-architecture.md](./ai-architecture.md).
 
@@ -37,27 +37,27 @@ The MVP demonstrates learning through **repeated simulation attempts and validat
    - **Best known** = clearly marked (★)
 7. Click any attempt → details panel: result, per-module instructions, patch reason, telemetry, observations placeholder.
 
-**Interim baseline (EPIC-07 — still supported):** `"Drive 10 meters"` / `"Проедь 10 метров"` via `drive_distance` and `POST /training/run` — typical success in **2 runs** (baseline ~2.83 m → patched ~10 m). This evolves to 2D target missions in EPIC-09.
+**Interim baseline (EPIC-07 — still supported):** `"Drive 10 meters"` / `"Проедь 10 метров"` via `drive_distance` and `POST /training/run` — typical success in **2 runs** (baseline ~2.83 m → patched ~10 m). EPIC-09 finalizes the self-learning loop; 2D target missions land in EPIC-10.
 
 ## In Scope
 
-| Area | Description |
-| ---- | ----------- |
-| **Fixed robot assembly view** | Simple two-wheel car (`simple_car_v1`); summary panel, not a constructor |
-| **2D map** | Top-down world with start pose and user-placed target point |
-| **Mission / training launch** | Run single mission or multi-attempt training session |
-| **Multiple training attempts** | Same map, same target; session = overall training run |
-| **Trajectory rendering** | Path per attempt from simulation telemetry |
-| **Selected / best known attempt** | Thick line for selection; dashed for others; best known marked |
-| **Per-attempt details panel** | Result, score/status, distance to target, instructions per module |
-| **Patch reason / provenance** | Why each instruction patch was applied (heuristic or `local_ai`) |
-| **Telemetry summary** | Per-attempt metrics from simulation |
-| **Observations placeholder** | Empty/future-ready field for sensors (EPIC-12 hooks) |
-| **Per-module instruction** | `ModuleScript` with `ROTATE` commands — current executable format |
-| **Instruction patches** | EPIC-07 heuristic (default); EPIC-08 optional `local_ai` |
-| **Static validation** | Pre-simulation checks on modules, ops, speed, duration |
-| **Open-loop simulation** | Deterministic 2D integrator; instruction computed upfront |
-| **Scoring** | Target tolerance (distance to point or legacy drive-distance) |
+| Area                              | Description                                                              |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| **Fixed robot assembly view**     | Simple two-wheel car (`simple_car_v1`); summary panel, not a constructor |
+| **2D map**                        | Top-down world with start pose and user-placed target point              |
+| **Mission / training launch**     | Run single mission or multi-attempt training session                     |
+| **Multiple training attempts**    | Same map, same target; session = overall training run                    |
+| **Trajectory rendering**          | Path per attempt from simulation telemetry                               |
+| **Selected / best known attempt** | Thick line for selection; dashed for others; best known marked           |
+| **Per-attempt details panel**     | Result, score/status, distance to target, instructions per module        |
+| **Patch reason / provenance**     | Why each instruction patch was applied (heuristic or `local_ai`)         |
+| **Telemetry summary**             | Per-attempt metrics from simulation                                      |
+| **Observations placeholder**      | Empty/future-ready field for sensors (EPIC-13 hooks)                     |
+| **Per-module instruction**        | `ModuleScript` with `ROTATE` commands — current executable format        |
+| **Instruction patches**           | EPIC-07 heuristic (default); EPIC-08 optional `local_ai`                 |
+| **Static validation**             | Pre-simulation checks on modules, ops, speed, duration                   |
+| **Open-loop simulation**          | Deterministic 2D integrator; instruction computed upfront                |
+| **Scoring**                       | Target tolerance (distance to point or legacy drive-distance)            |
 
 ## Out of Scope for MVP
 
@@ -67,7 +67,7 @@ The following are explicitly **not** part of the nearest MVP (architecture must 
 - Robot constructor or configurable chassis
 - Manipulator / gripper modules
 - Closed-loop runtime execution (mid-run feedback)
-- **Ollama / n8n engineering critic** (moved to post-MVP EPIC-14)
+- **Ollama / n8n engineering critic** (post-MVP)
 - Full PPO / Gymnasium RL framework
 - Real hardware execution
 - Database-heavy persistence _(in-memory session acceptable; DB optional/post-MVP)_
@@ -75,7 +75,7 @@ The following are explicitly **not** part of the nearest MVP (architecture must 
 - Autonomous agent that bypasses validator/compiler
 - Generated executable JavaScript as robot control
 - Production deployment or cloud infrastructure
-- Full Instruction Plan runtime _(ModuleScript remains executable format; formal runtime in EPIC-11)_
+- Full Instruction Plan runtime _(ModuleScript remains executable format; formal runtime in EPIC-12)_
 
 ## Architectural Constraints (MVP)
 
@@ -91,15 +91,16 @@ The following are explicitly **not** part of the nearest MVP (architecture must 
 
 ## MVP Deliverables by Epic
 
-| Epic | Deliverable |
-| ---- | ----------- |
-| EPIC-00–08 | Monorepo through self-learning core — **DONE** |
-| EPIC-09 | 2D world, target point mission model, trajectories |
-| EPIC-10 | 2D map training UI |
-| EPIC-11 | Instruction runtime, attempt history, `best_known` |
-| EPIC-12 | Observation hooks (schema/API/UI placeholder) |
-| EPIC-13 | Demo polish, GitHub packaging, MVP completion report |
-| EPIC-14+ | Local LLM engineering critic _(post-MVP)_ |
+| Epic       | Deliverable                                                                          |
+| ---------- | ------------------------------------------------------------------------------------ |
+| EPIC-00–08 | Monorepo through local AI controller foundation — **DONE**                           |
+| EPIC-09    | Self-learning controller loop — patches, reasons, telemetry, trajectory-ready output |
+| EPIC-10    | 2D world, target point mission model, trajectories                                   |
+| EPIC-11    | 2D map training UI                                                                   |
+| EPIC-12    | Attempt history & instruction runtime, `best_known`                                  |
+| EPIC-13    | Observation hooks (schema/API/UI placeholder)                                        |
+| EPIC-14    | Demo polish, GitHub packaging, MVP completion report                                 |
+| Post-MVP   | Ollama / n8n engineering critic                                                      |
 
 See [development-plan.md](./development-plan.md) and [reports/EPIC-07.md](./reports/EPIC-07.md).
 

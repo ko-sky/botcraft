@@ -14,10 +14,10 @@ EPIC-00 provides the skeleton only. Full service builds activate in EPIC-01.
 
 With `LLM_PROVIDER=mock` (the default in `infra/env/.env.example`), the stack runs without local models or workflow automation:
 
-| Mode                  | Required services                             | AI services                    |
-| --------------------- | --------------------------------------------- | ------------------------------ |
-| **MVP baseline**      | `web`, `api`                                  | None — rule-based/mock parser  |
-| **Full local AI lab** | `web`, `api`, `n8n`, `n8n-postgres`, `ollama` | Optional enhancement (post-MVP EPIC-14) |
+| Mode                  | Required services                             | AI services                     |
+| --------------------- | --------------------------------------------- | ------------------------------- |
+| **MVP baseline**      | `web`, `api`                                  | None — rule-based/mock parser   |
+| **Full local AI lab** | `web`, `api`, `n8n`, `n8n-postgres`, `ollama` | Optional enhancement (post-MVP) |
 
 Minimum local run after EPIC-01:
 
@@ -133,14 +133,14 @@ Uses official `ollama/ollama` Docker image. Models stored in persistent volume `
                    sim · validate · score · training
 ```
 
-| Flow                 | Path                                                        |
-| -------------------- | ----------------------------------------------------------- |
-| Parse mission (mock) | web → api → rule-based/mock parser _(default MVP)_          |
-| Parse mission (AI)   | web → api → n8n → ollama → n8n → api (validate) _(post-MVP EPIC-14)_ |
-| Simulate             | web → api → sim package (no n8n)                            |
-| Train (Level A)      | web → api → `POST /training/run` _(EPIC-07 — DONE)_         |
-| Train (Level B)      | web → api → controller service → validate → sim _(EPIC-08)_ |
-| Critique             | web → api → n8n → ollama _(EPIC-14 post-MVP)_ — rationale only       |
+| Flow                 | Path                                                         |
+| -------------------- | ------------------------------------------------------------ |
+| Parse mission (mock) | web → api → rule-based/mock parser _(default MVP)_           |
+| Parse mission (AI)   | web → api → n8n → ollama → n8n → api (validate) _(post-MVP)_ |
+| Simulate             | web → api → sim package (no n8n)                             |
+| Train (Level A)      | web → api → `POST /training/run` _(EPIC-07 — DONE)_          |
+| Train (Level B)      | web → api → controller service → validate → sim _(EPIC-08)_  |
+| Critique             | web → api → n8n → ollama _(post-MVP)_ — rationale only       |
 
 Internal URLs use Docker service names (`http://api:4000`, not `localhost`) inside the compose network.
 
@@ -223,7 +223,7 @@ EPIC-00 targets **local portfolio demo only**. Future phases may include:
 
 Cloud LLM provider (`LLM_PROVIDER=cloud_later`) reserved for optional future use—not MVP.
 
-Deployment details deferred to EPIC-12.
+Deployment details deferred to EPIC-14.
 
 ## Quick Start _(after EPIC-01)_
 

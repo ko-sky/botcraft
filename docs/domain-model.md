@@ -17,19 +17,19 @@ ModuBot treats the robot as a **modular system**. Instructions are **versioned a
 | `MotorModule`             | ✅  | `left_motor`, `right_motor`                                         |
 | `BatteryModule`           | ✅  | Energy tracking in simulation                                       |
 | `ModuleCapability`        | 🔜  | Actuation / observation / constraints (schema roadmap)              |
-| `MissionIntent`           | ✅  | `drive_distance` today; `reach_point_2d` planned (EPIC-09)          |
-| `World2D`                 | 🔜  | 2D map bounds and coordinate system (EPIC-09)                       |
-| `Pose2D`                  | 🔜  | Start pose on map (EPIC-09)                                         |
-| `TargetPoint`             | 🔜  | User-selected goal on 2D map (EPIC-09)                              |
-| `ReachPointMissionIntent` | 🔜  | `reach_point_2d` mission type (EPIC-09)                             |
-| `TrainingAttempt`         | 🔜  | One visual run on map; alias/evolution of `TrainingRun` (EPIC-10+)  |
-| `AttemptTrajectory`       | 🔜  | Path points for map rendering (EPIC-09+)                            |
-| `PatchProvenance`         | 🔜  | Why patch was applied — maps from `patchReason` (EPIC-11)           |
-| `AttemptTelemetrySummary` | 🔜  | Per-attempt metrics for details panel (EPIC-11)                     |
-| `ObservationPlaceholder`  | 🔜  | Empty/future-ready observations field (EPIC-12)                     |
+| `MissionIntent`           | ✅  | `drive_distance` today; `reach_point_2d` planned (EPIC-10)          |
+| `World2D`                 | 🔜  | 2D map bounds and coordinate system (EPIC-10)                       |
+| `Pose2D`                  | 🔜  | Start pose on map (EPIC-10)                                         |
+| `TargetPoint`             | 🔜  | User-selected goal on 2D map (EPIC-10)                              |
+| `ReachPointMissionIntent` | 🔜  | `reach_point_2d` mission type (EPIC-10)                             |
+| `TrainingAttempt`         | 🔜  | One visual run on map; alias/evolution of `TrainingRun` (EPIC-11+)  |
+| `AttemptTrajectory`       | 🔜  | Path points for map rendering (EPIC-09–10)                          |
+| `PatchProvenance`         | 🔜  | Why patch was applied — maps from `patchReason` (EPIC-12)           |
+| `AttemptTelemetrySummary` | 🔜  | Per-attempt metrics for details panel (EPIC-12)                     |
+| `ObservationPlaceholder`  | 🔜  | Empty/future-ready observations field (EPIC-13)                     |
 | `ModuleCommand`           | ✅  | `ROTATE` op only                                                    |
 | `ModuleScript`            | ✅  | Per-run motor script (= instruction v1 format)                      |
-| `InstructionPlan`         | 🔜  | Versioned multi-module plan (EPIC-11+)                              |
+| `InstructionPlan`         | 🔜  | Versioned multi-module plan (EPIC-12+)                              |
 | `InstructionCandidate`    | ✅  | EPIC-07.5 — wraps `ModuleScript` in `@modubot/training/instruction` |
 | `InstructionPatch`        | ✅  | EPIC-07.5 compatibility + EPIC-07 `ScriptPatch` engine              |
 | `InstructionVersion`      | ✅  | EPIC-07.5 — maps from `TrainingRun`                                 |
@@ -41,8 +41,8 @@ ModuBot treats the robot as a **modular system**. Instructions are **versioned a
 | `TrainingSession`         | ✅  | In-memory session + `bestRun` — EPIC-07                             |
 | `ScriptPatch`             | ✅  | Duration patch axis — EPIC-07                                       |
 | `ModuleScriptPatchResult` | ✅  | Patch apply + validation — EPIC-07                                  |
-| `ScriptPatchSuggestion`   | 🔜  | LLM critique output (EPIC-14 post-MVP); maps to `InstructionPatch`  |
-| `MissionIntentDraft`      | 🔜  | Pre-validation parser output (EPIC-14 LLM assist)                   |
+| `ScriptPatchSuggestion`   | 🔜  | LLM critique output (post-MVP); maps to `InstructionPatch`          |
+| `MissionIntentDraft`      | 🔜  | Pre-validation parser output (post-MVP LLM assist)                  |
 
 ---
 
@@ -170,16 +170,16 @@ type MissionIntent = {
 };
 ```
 
-| Field             | Purpose                                       |
-| ----------------- | --------------------------------------------- |
-| `type`            | Mission discriminator; `drive_distance` today; `reach_point_2d` in EPIC-09 |
-| `direction`       | Travel direction relative to initial heading  |
-| `distanceMeters`  | Target distance along X axis (MVP)            |
-| `toleranceMeters` | Acceptable error band, e.g. `0.2`             |
+| Field             | Purpose                                                                    |
+| ----------------- | -------------------------------------------------------------------------- |
+| `type`            | Mission discriminator; `drive_distance` today; `reach_point_2d` in EPIC-10 |
+| `direction`       | Travel direction relative to initial heading                               |
+| `distanceMeters`  | Target distance along X axis (MVP)                                         |
+| `toleranceMeters` | Acceptable error band, e.g. `0.2`                                          |
 
 **Example:** [examples/missions/drive-10m.json](../examples/missions/drive-10m.json)
 
-### ReachPointMissionIntent _(planned — EPIC-09)_
+### ReachPointMissionIntent _(planned — EPIC-10)_
 
 Structured goal for 2D target-point missions. Extends mission model beyond drive-distance line.
 
@@ -192,16 +192,16 @@ type ReachPointMissionIntent = {
 };
 ```
 
-| Field             | Purpose                                      |
-| ----------------- | -------------------------------------------- |
-| `type`            | Mission discriminator for 2D point reach     |
-| `target`          | User-selected goal on the map                |
-| `startPose`       | Initial robot position and heading           |
-| `toleranceMeters` | Acceptable distance to target for success    |
+| Field             | Purpose                                   |
+| ----------------- | ----------------------------------------- |
+| `type`            | Mission discriminator for 2D point reach  |
+| `target`          | User-selected goal on the map             |
+| `startPose`       | Initial robot position and heading        |
+| `toleranceMeters` | Acceptable distance to target for success |
 
 ---
 
-## World2D _(planned — EPIC-09)_
+## World2D _(planned — EPIC-10)_
 
 Top-down simulation space for target missions and trajectory rendering.
 
@@ -218,7 +218,7 @@ Used by simulation and UI map viewport. MVP: flat world, no obstacles.
 
 ---
 
-## Pose2D _(planned — EPIC-09)_
+## Pose2D _(planned — EPIC-10)_
 
 Robot position and orientation on the 2D map.
 
@@ -234,7 +234,7 @@ Start pose is fixed or user-configurable per session. `finalPose` emitted in att
 
 ---
 
-## TargetPoint _(planned — EPIC-09)_
+## TargetPoint _(planned — EPIC-10)_
 
 User-selected goal on the 2D map.
 
@@ -246,11 +246,11 @@ type TargetPoint = {
 };
 ```
 
-Placed via UI (EPIC-10). Scoring uses `distanceToTarget` vs `toleranceMeters`.
+Placed via UI (EPIC-11). Scoring uses `distanceToTarget` vs `toleranceMeters`.
 
 ---
 
-### MissionIntentDraft _(future-facing — EPIC-14 LLM assist)_
+### MissionIntentDraft _(future-facing — post-MVP LLM assist)_
 
 Same shape as `MissionIntent` but marked unvalidated until API schema parse succeeds.
 
@@ -328,7 +328,7 @@ type InstructionPlanMetadata = {
 };
 ```
 
-MVP executes flat `ModuleCommand[]` as a single implicit parallel segment. EPIC-11+ may introduce explicit segments without breaking existing scripts.
+MVP executes flat `ModuleCommand[]` as a single implicit parallel segment. EPIC-12+ may introduce explicit segments without breaking existing scripts.
 
 ---
 
@@ -417,7 +417,7 @@ type InstructionPatchChange = {
 
 Backend applies patch → validates → creates new instruction version → simulates. EPIC-07 performs this inside `runTrainingLoop()` without persisting `InstructionVersion` records.
 
-### ScriptPatchSuggestion _(LLM — post-MVP EPIC-14)_
+### ScriptPatchSuggestion _(LLM — post-MVP)_
 
 Constrained LLM output; maps to `InstructionPatchChange`:
 
@@ -460,11 +460,11 @@ type InstructionVersion = {
 };
 ```
 
-The system must answer: why this version exists, which run produced it, which patch was applied, validation outcome, simulation result, and why it became best. **EPIC-07 (DONE)** provides `TrainingRun` history, `scriptVersion`, `ModuleScriptPatchResult.patches`, and `bestRun` selection in-session; **EPIC-11** adds formal `InstructionVersion`, `PatchProvenance`, persistence, and lifecycle states (`best_known`).
+The system must answer: why this version exists, which run produced it, which patch was applied, validation outcome, simulation result, and why it became best. **EPIC-07 (DONE)** provides `TrainingRun` history, `scriptVersion`, `ModuleScriptPatchResult.patches`, and `bestRun` selection in-session; **EPIC-09** adds trajectory-ready attempt output; **EPIC-12** adds formal `InstructionVersion`, `PatchProvenance`, persistence, and lifecycle states (`best_known`).
 
 ---
 
-## TrainingAttempt _(planned — EPIC-10+)_
+## TrainingAttempt _(planned — EPIC-11+)_
 
 One visual run on the 2D map within a training session. Evolves from `TrainingRun` with trajectory and map-oriented fields.
 
@@ -489,7 +489,7 @@ UI term: **attempt** = one line on the map. **Training session** = overall multi
 
 ---
 
-## AttemptTrajectory _(planned — EPIC-09+)_
+## AttemptTrajectory _(planned — EPIC-09–10)_
 
 Path sampled from simulation for map rendering.
 
@@ -504,7 +504,7 @@ Derived from `TelemetryPoint[]`. Selected attempt renders as thick solid line; o
 
 ---
 
-## PatchProvenance _(planned — EPIC-11)_
+## PatchProvenance _(planned — EPIC-12)_
 
 Why an instruction patch was applied — maps from EPIC-07 `patchReason` and EPIC-07.5 `InstructionPatch.rationale`.
 
@@ -518,11 +518,11 @@ type PatchProvenance = {
 };
 ```
 
-Shown in attempt details panel (EPIC-10).
+Shown in attempt details panel (EPIC-11).
 
 ---
 
-## AttemptTelemetrySummary _(planned — EPIC-11)_
+## AttemptTelemetrySummary _(planned — EPIC-12)_
 
 Condensed metrics for attempt details panel (extends EPIC-07 `TrainingTelemetrySummary`).
 
@@ -539,7 +539,7 @@ type AttemptTelemetrySummary = {
 
 ---
 
-## ObservationPlaceholder _(planned — EPIC-12)_
+## ObservationPlaceholder _(planned — EPIC-13)_
 
 Future-ready slot for sensor observations — empty in MVP unless explicitly provided.
 
@@ -570,7 +570,7 @@ type ModuleObservation = {
 };
 ```
 
-MVP simulation does not emit module observations. Controller and runtime APIs should allow optional `observations: ModuleObservation[]` on training requests without requiring them. **EPIC-12** adds `ObservationPlaceholder` for UI/API extension without real sensors.
+MVP simulation does not emit module observations. Controller and runtime APIs should allow optional `observations: ModuleObservation[]` on training requests without requiring them. **EPIC-13** adds `ObservationPlaceholder` for UI/API extension without real sensors.
 
 ---
 
@@ -657,7 +657,7 @@ type TrainingRun = {
 | `missionStatus` | Physical outcome (distinct from run record status) |
 | `score`         | Numeric quality metric from `@modubot/training`    |
 
-Patch provenance is on the loop step (`ModuleScriptPatchResult` between runs), not yet embedded on each `TrainingRun` row — EPIC-11 may add `appliedPatch`.
+Patch provenance is on the loop step (`ModuleScriptPatchResult` between runs), not yet embedded on each `TrainingRun` row — EPIC-12 may add `appliedPatch`.
 
 ---
 
@@ -696,11 +696,11 @@ MissionIntent / ReachPointMissionIntent ──compile──▶ ModuleScript / In
                          SimulationResult
                                 │
                                 ├── telemetry: TelemetryPoint[]
-                                ├── trajectory: AttemptTrajectory (EPIC-09+)
-                                ├── observations?: ObservationPlaceholder[] (EPIC-12)
+                                ├── trajectory: AttemptTrajectory (EPIC-09–10)
+                                ├── observations?: ObservationPlaceholder[] (EPIC-13)
                                 └── score ──▶ TrainingAttempt / TrainingRun ──▶ InstructionVersion
                                                       │
-                                              PatchProvenance (EPIC-11)
+                                              PatchProvenance (EPIC-12)
                                                       │
                                               best_known selection
 ```

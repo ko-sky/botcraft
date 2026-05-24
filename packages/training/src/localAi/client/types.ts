@@ -1,11 +1,18 @@
 import type { LocalAiControllerContext } from "../boundary/schemas.js";
 
-/** Minimal controller metadata returned by GET /metadata. */
+/** Controller metadata returned by GET /metadata. */
 export type LocalAiControllerMetadata = {
   version: string;
   strategyId: string;
   trainingSteps: number;
   policyVersion: number;
+  checkpointId?: string;
+  activePolicyHeadId?: "motor_duration_v1";
+  updateCount?: number;
+  totalExperienceCount?: number;
+  lastRewardMean?: number;
+  lastLossValue?: number;
+  checkpointLoaded?: boolean;
 };
 
 /** One experience row for POST /train. */
@@ -20,13 +27,21 @@ export type LocalAiTrainUpdateExperience = {
 };
 
 export type LocalAiTrainUpdateResult = {
-  status: "accepted" | "accepted_stub";
+  status: "accepted" | "accepted_stub" | "skipped";
   message: string;
   policyHeadId: "motor_duration_v1";
   weightsUpdated: boolean;
   experienceCount: number;
   policyVersion: number;
   trainingSteps: number;
+  updateApplied: boolean;
+  policyVersionBefore: number;
+  policyVersionAfter: number;
+  checkpointIdBefore: string;
+  checkpointIdAfter: string;
+  rewardMean: number;
+  lossValue?: number | null;
+  skippedReason?: string | null;
 };
 
 /** HTTP boundary for the optional local AI controller service (injected in API tests). */

@@ -7,13 +7,13 @@
 
 ModuBot AI is a system of **updatable instructions for a modular robot** — not a two-motor duration tuner. The two-motor car is the first implemented case; AI architecture must generalize to future modules (camera, sensors, manipulator, etc.).
 
-ModuBot uses a **local AI architecture** with three maturity levels — not a single “magic neural network.” The **MVP path** (EPIC-09–13) delivers visual learning via simulation attempts and validated patches; the LLM layer is **post-MVP**.
+ModuBot uses a **local AI architecture** with three maturity levels — not a single “magic neural network.” The **MVP path** (EPIC-09–14) delivers visual learning via simulation attempts and validated patches; the LLM layer is **post-MVP**.
 
-| Layer                    | Technology                                              | Role                                                                            | Status |
-| ------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------- | ------ |
-| **Heuristic optimizer**  | `@modubot/training` rules                               | Duration patches without weights — **default** strategy                         | **Level A — DONE (EPIC-07)** |
+| Layer                    | Technology                                              | Role                                                                            | Status                                 |
+| ------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------- | -------------------------------------- |
+| **Heuristic optimizer**  | `@modubot/training` rules                               | Duration patches without weights — **default** strategy                         | **Level A — DONE (EPIC-07)**           |
 | **Trainable controller** | Python + PyTorch (PPO via Stable-Baselines3 or TorchRL) | Proposes **instruction patches** from simulation reward; updates policy weights | **Level B — DONE (EPIC-08, optional)** |
-| **Engineering LLM**      | Ollama (`qwen3-coder-next` or `qwen3`)                  | Parses missions, explains failures, patch rationale _(not patch executor)_         | **Level C — post-MVP (EPIC-14)** |
+| **Engineering LLM**      | Ollama (`qwen3-coder-next` or `qwen3`)                  | Parses missions, explains failures, patch rationale _(not patch executor)_      | **Level C — post-MVP**                 |
 
 **Canonical principle:**
 
@@ -123,9 +123,9 @@ See [reports/EPIC-02.md](./reports/EPIC-02.md) — _Explicitly not implemented_ 
 
 ---
 
-## Layer 1 — Local LLM (Engineering Assistant) _(post-MVP EPIC-14)_
+## Layer 1 — Local LLM (Engineering Assistant) _(post-MVP)_
 
-> **Not required for the visual 2D map learning MVP.** Rule-based parser (EPIC-05) remains default. This layer adds human-readable rationale and optional NL parsing assist after EPIC-13.
+> **Not required for the visual 2D map learning MVP.** Rule-based parser (EPIC-05) remains default. This layer adds human-readable rationale and optional NL parsing assist after EPIC-14.
 
 Served through **Ollama** at `http://localhost:11434/api` (`/api/chat`, `/api/generate`).
 
@@ -160,7 +160,7 @@ OLLAMA_MODEL=qwen3-coder-next
 # or: OLLAMA_MODEL=qwen3
 ```
 
-Rule-based parser remains the **default**. LLM output (when enabled in EPIC-14) is always **untrusted** until API Zod validation.
+Rule-based parser remains the **default**. LLM output (when enabled post-MVP) is always **untrusted** until API Zod validation.
 
 Details: [local-llm-strategy.md](./local-llm-strategy.md).
 
@@ -219,7 +219,7 @@ EPIC-08 does not require full closed-loop execution. Controller API should accep
 
 ### Step 2 — Parser → `MissionIntent`
 
-Rule-based (EPIC-05) or LLM draft _(post-MVP EPIC-14)_:
+Rule-based (EPIC-05) or LLM draft _(post-MVP)_:
 
 ```json
 {
@@ -286,7 +286,7 @@ Deterministic heuristics, no neural network — delivered in `@modubot/training`
 
 Proves the **instruction patch pipeline**: parse → compile → simulate → patch → re-simulate → best selection. Report: [reports/EPIC-07.md](./reports/EPIC-07.md).
 
-### Level B — Trainable module-aware policy _(EPIC-08 — DONE)_
+### Level B1 — Local AI controller infrastructure _(EPIC-08 — DONE)_
 
 **Optional** patch strategy — **does not replace** Level A heuristic.
 
@@ -299,7 +299,21 @@ Implementation: `services/controller/` (Python/PyTorch CPU), `POST /training/run
 
 Boundary: [architecture-local-ai-controller-boundary-epic-08.md](./architecture-local-ai-controller-boundary-epic-08.md). Report: [reports/EPIC-08.md](./reports/EPIC-08.md).
 
-### Level C — LLM engineering critic _(post-MVP EPIC-14)_
+### Level B2 — Self-learning controller loop _(EPIC-09 — DONE)_
+
+Verifiable learning across sessions — **not** LLM reasoning:
+
+```
+training session → experiences → POST /train → checkpoint saved
+→ policyVersion increments → next session /suggest uses updated policy
+→ API/UI expose learning evidence
+```
+
+MVP proof: **policy update + checkpoint reuse** (multi-session tests + `docker:smoke:learning`). Heuristic remains default.
+
+Report: [reports/EPIC-09.md](./reports/EPIC-09.md).
+
+### Level C — LLM engineering critic _(post-MVP)_
 
 **Not on the MVP critical path.** Complements Level A + B after the visual demo is complete.
 
@@ -319,9 +333,11 @@ Boundary: [architecture-local-ai-controller-boundary-epic-08.md](./architecture-
 >
 > **Level A (EPIC-07 — DONE):** heuristic optimizer — default, no neural weights.
 >
-> **Level B (EPIC-08 — DONE):** optional module-aware PyTorch policy proposes bounded instruction patches from telemetry and reward.
+> **Level B1 (EPIC-08 — DONE):** optional module-aware PyTorch policy proposes bounded instruction patches from telemetry and reward.
 >
-> **Level C (post-MVP EPIC-14):** local LLM via Ollama as engineering reasoning layer — mission parse assist, failure diagnosis, patch rationale. **Not required for the visual MVP.**
+> **Level B2 (EPIC-09 — DONE):** verifiable self-learning — train updates policy checkpoint; next session reuses updated policyVersion; learning evidence in API/UI. Proven by checkpoint reuse, not LLM reasoning.
+>
+> **Level C (post-MVP):** local LLM via Ollama as engineering reasoning layer — mission parse assist, failure diagnosis, patch rationale. **Not required for the visual MVP.**
 >
 > The backend validates every patch. Simulation proves outcome. The final artifact is always a **validated instruction** for installed modules only.
 
@@ -329,21 +345,22 @@ Boundary: [architecture-local-ai-controller-boundary-epic-08.md](./architecture-
 
 ## Roadmap Mapping
 
-| Epic      | Focus                              | AI involvement                                                 |
-| --------- | ---------------------------------- | -------------------------------------------------------------- |
-| EPIC-03   | Simulation Core                    | None — deterministic sim                                       |
-| EPIC-04   | Module Command DSL                 | None — per-module instructions                                 |
-| EPIC-05   | Mission Parser / Initial Compiler  | Rule-based first; LLM post-MVP                                 |
-| EPIC-06   | Simulation Runner API              | None — run script, return telemetry                            |
-| EPIC-07   | Training Loop / Script Optimizer   | **DONE** — Level A duration patches, `/training/run`, best run |
-| EPIC-07.5 | Module-aware migration prep        | **DONE** — terminology, strategies, regression contract        |
-| EPIC-08   | Self-Learning Core Finalization    | **DONE** — optional `local_ai` strategy; Motor Duration Head   |
-| EPIC-09   | 2D World & Target Mission Model    | None — domain + sim extensions for target missions             |
-| EPIC-10   | 2D Map Training UI                 | Presentation — trajectories, attempt selection                 |
-| EPIC-11   | Instruction Runtime & Attempt History | Persistence of versions, provenance, best_known             |
-| EPIC-12   | Observation Hooks                  | Schema/API/UI placeholder — no real sensors                    |
-| EPIC-13   | MVP Demo Polish                    | Packaging, demo GIF, completion report                         |
-| EPIC-14+  | Local LLM Engineering Critic       | Level C — LLM reasoning layer _(post-MVP)_                     |
+| Epic      | Focus                                 | AI involvement                                                 |
+| --------- | ------------------------------------- | -------------------------------------------------------------- |
+| EPIC-03   | Simulation Core                       | None — deterministic sim                                       |
+| EPIC-04   | Module Command DSL                    | None — per-module instructions                                 |
+| EPIC-05   | Mission Parser / Initial Compiler     | Rule-based first; LLM post-MVP                                 |
+| EPIC-06   | Simulation Runner API                 | None — run script, return telemetry                            |
+| EPIC-07   | Training Loop / Script Optimizer      | **DONE** — Level A duration patches, `/training/run`, best run |
+| EPIC-07.5 | Module-aware migration prep           | **DONE** — terminology, strategies, regression contract        |
+| EPIC-08   | Local AI Controller                   | **DONE** — optional `local_ai` strategy; Motor Duration Head   |
+| EPIC-09   | Self-Learning Controller Loop         | **DONE** — policy checkpoint, learning evidence, multi-session |
+| EPIC-10   | 2D World & Target Mission Model       | None — domain + sim extensions for target missions             |
+| EPIC-11   | 2D Map Training UI                    | Presentation — trajectories, attempt selection                 |
+| EPIC-12   | Attempt History & Instruction Runtime | Persistence of versions, provenance, best_known                |
+| EPIC-13   | Observation Hooks                     | Schema/API/UI placeholder — no real sensors                    |
+| EPIC-14   | MVP Demo Polish                       | Packaging, demo GIF, completion report                         |
+| Post-MVP  | Ollama Engineering Critic / n8n       | Level C — LLM reasoning layer                                  |
 
 Neural trainability appears **after** simulation core — not instead of it.
 
@@ -361,7 +378,7 @@ See [development-plan.md](./development-plan.md).
          ┌───────────┼───────────┐
          ▼           ▼           ▼
       sim/dsl    n8n/ollama   training
-              (EPIC-14 post-MVP) (patches + versions)
+              (post-MVP)     (patches + versions)
 ```
 
 The API remains **source of truth** for validation, simulation, and scoring. The controller service proposes patches; the API validates, applies, and versions them. **Heuristic strategy remains default** when AI is disabled.

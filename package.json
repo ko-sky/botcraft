@@ -13,6 +13,7 @@
     "format:check": "prettier --check .",
     "docker:smoke": "bash infra/docker-smoke.sh",
     "docker:smoke:ai-lab": "bash infra/docker-smoke-ai-lab.sh",
+    "docker:smoke:learning": "bash infra/docker-smoke-learning.sh",
     "clean": "turbo clean && rm -rf node_modules"
   },
   "devDependencies": {

@@ -32,7 +32,7 @@ The main MVP screen is a **2D map training lab**: user views a simple robot asse
 │                  │                                           │ duration, …   │
 │                  │                                           │               │
 │                  │                                           │ Observations  │
-│                  │                                           │ (empty — EPIC-12)│
+│                  │                                           │ (empty — EPIC-13)│
 ├──────────────────┴───────────────────────────────────────────┴───────────────┤
 │ Attempt list: #0 failed │ #1 failed │ #2 ★ best │ #3 …     [Run] [Train]     │
 └──────────────────────────────────────────────────────────────────────────────┘
@@ -40,26 +40,26 @@ The main MVP screen is a **2D map training lab**: user views a simple robot asse
 
 ## Layout Regions
 
-| Region | Position | Role |
-| ------ | -------- | ---- |
-| Header | Top full width | Branding, strategy selector (heuristic / local_ai), reset session |
-| Robot Assembly Summary | Left column | Fixed robot view — modules, ids, capabilities summary |
-| 2D Map Viewport | Center (primary) | Start pose, target point, attempt trajectories |
-| Attempt Details | Right panel | Selected attempt: result, instructions, patch reason, telemetry, observations |
-| Attempt list + controls | Bottom strip | All attempts in session; run mission / run training buttons |
+| Region                  | Position         | Role                                                                          |
+| ----------------------- | ---------------- | ----------------------------------------------------------------------------- |
+| Header                  | Top full width   | Branding, strategy selector (heuristic / local_ai), reset session             |
+| Robot Assembly Summary  | Left column      | Fixed robot view — modules, ids, capabilities summary                         |
+| 2D Map Viewport         | Center (primary) | Start pose, target point, attempt trajectories                                |
+| Attempt Details         | Right panel      | Selected attempt: result, instructions, patch reason, telemetry, observations |
+| Attempt list + controls | Bottom strip     | All attempts in session; run mission / run training buttons                   |
 
 ---
 
 ## Map Elements
 
-| Element | Visual | Interaction |
-| ------- | ------ | ----------- |
-| **Start pose** | Circle or robot glyph at initial `Pose2D` | Read-only in MVP (fixed or session default) |
-| **Target point** | Crosshair / flag at user-selected coordinates | Click map to place; drag optional |
-| **Selected attempt trajectory** | **Thick solid line** | Click attempt in list or click line |
-| **Other attempt trajectories** | **Dashed lines** | Click to select |
-| **Best known attempt** | ★ marker + highlight in list | Auto-marked after training; click for details |
-| **World bounds** | Subtle grid or border | Pan/zoom optional; fixed bounds in MVP |
+| Element                         | Visual                                        | Interaction                                   |
+| ------------------------------- | --------------------------------------------- | --------------------------------------------- |
+| **Start pose**                  | Circle or robot glyph at initial `Pose2D`     | Read-only in MVP (fixed or session default)   |
+| **Target point**                | Crosshair / flag at user-selected coordinates | Click map to place; drag optional             |
+| **Selected attempt trajectory** | **Thick solid line**                          | Click attempt in list or click line           |
+| **Other attempt trajectories**  | **Dashed lines**                              | Click to select                               |
+| **Best known attempt**          | ★ marker + highlight in list                  | Auto-marked after training; click for details |
+| **World bounds**                | Subtle grid or border                         | Pan/zoom optional; fixed bounds in MVP        |
 
 Trajectory colors may differ per attempt; selection emphasis is line weight (thick vs dashed), not color alone.
 
@@ -106,13 +106,13 @@ Trajectory colors may differ per attempt; selection emphasis is line weight (thi
 
 **Sections:**
 
-| Section | Content |
-| ------- | ------- |
-| **Result** | `missionStatus`, score, distance to target, error |
-| **Instructions per module** | Human-readable `ModuleScript` commands |
-| **Patch reason** | `PatchProvenance.rationale` — why patch was applied |
-| **Telemetry summary** | Duration, final pose, distance travelled, battery used |
-| **Observations** | Placeholder — "No observations (future sensors)" unless EPIC-12 provides data |
+| Section                     | Content                                                                       |
+| --------------------------- | ----------------------------------------------------------------------------- |
+| **Result**                  | `missionStatus`, score, distance to target, error                             |
+| **Instructions per module** | Human-readable `ModuleScript` commands                                        |
+| **Patch reason**            | `PatchProvenance.rationale` — why patch was applied                           |
+| **Telemetry summary**       | Duration, final pose, distance travelled, battery used                        |
+| **Observations**            | Placeholder — "No observations (future sensors)" unless EPIC-13 provides data |
 
 Empty until an attempt is selected.
 
@@ -135,19 +135,44 @@ Terminology: **attempt** = one visual run on map; **training session** = full mu
 
 **Purpose:** Launch pipeline actions.
 
-| Control | Action |
-| ------- | ------ |
-| **Set target point** | Enable map click mode for target placement |
-| **Run mission** | Single simulation with current target (no patching loop) |
-| **Run training** | Multi-attempt training session (`POST /training/run`) |
-| **Strategy** | `heuristic` (default) or `local_ai` if controller available |
-| **Reset session** | Clear attempts, trajectories, selection |
+| Control              | Action                                                      |
+| -------------------- | ----------------------------------------------------------- |
+| **Set target point** | Enable map click mode for target placement                  |
+| **Run mission**      | Single simulation with current target (no patching loop)    |
+| **Run training**     | Multi-attempt training session (`POST /training/run`)       |
+| **Strategy**         | `heuristic` (default) or `local_ai` if controller available |
+| **Reset session**    | Clear attempts, trajectories, selection                     |
 
 ---
 
-## Legacy Panels _(EPIC-06 — interim until EPIC-10)_
+## Self-Learning Evidence Panel _(EPIC-09 — implemented in `TrainingResultsPanel`)_
 
-Current `MissionRuntimeLab` uses horizontal track replay and text command input for `drive_distance`. EPIC-10 replaces the center viewport with 2D map and migrates controls above. Until then:
+Shown after `POST /training/run` when strategy is `local_ai` or when heuristic is selected (compact “not used” state).
+
+| Field                 | Source                                            | Notes                                       |
+| --------------------- | ------------------------------------------------- | ------------------------------------------- |
+| **Strategy**          | Request + `localAi.enabled`                       | Heuristic default; Local AI when opt-in     |
+| **Controller status** | `localAi.available`, fallback flags               | Available / unavailable / fallback tone     |
+| **Policy version**    | `localAi.learning.policyVersion`                  | `vN → vM` when update applied               |
+| **Train update**      | `localAi.learning.updateApplied`, `skippedReason` | Applied / skipped / fallback message        |
+| **Experience count**  | `localAi.learning.experienceCount`                | Experiences sent to `/train`                |
+| **Reward / loss**     | `rewardMean`, `lastLossValue`                     | From controller train summary               |
+| **Checkpoint**        | `checkpointIdAfter`                               | Persisted policy id                         |
+| **Next session hint** | derived                                           | e.g. “Next local_ai run will use policy vM” |
+
+**Fallback states:**
+
+- **Heuristic selected** — headline: self-learning not used; details hidden
+- **Controller unavailable** — fallback to heuristic; learning skipped with reason
+- **Train skipped** — simulation result preserved; policy version unchanged
+
+Browser reads evidence from API only — no direct controller calls.
+
+---
+
+## Legacy Panels _(EPIC-06 — interim until EPIC-11)_
+
+Current `MissionRuntimeLab` uses horizontal track replay and text command input for `drive_distance`. EPIC-11 replaces the center viewport with 2D map and migrates controls above. Until then:
 
 - Mission text input + parse/compile/run/train remain for regression
 - Run history table maps to future Attempt list
@@ -172,14 +197,14 @@ TrainingCompleted (best_known marked, all trajectories visible)
   └── select attempt ──▶ AttemptSelected (thick line + details panel)
 ```
 
-| State | Description | Disabled |
-| ----- | ----------- | -------- |
-| **Idle** | No target or no session | Train until target set |
-| **TargetSet** | Target on map, ready to run | — |
-| **TrainingRunning** | Attempts executing sequentially | Parse, new training |
-| **TrainingCompleted** | All attempts done; best_known selected | — |
-| **AttemptSelected** | One attempt highlighted on map | — |
-| **Error** | API/validation/sim failure | Depends on stage |
+| State                 | Description                            | Disabled               |
+| --------------------- | -------------------------------------- | ---------------------- |
+| **Idle**              | No target or no session                | Train until target set |
+| **TargetSet**         | Target on map, ready to run            | —                      |
+| **TrainingRunning**   | Attempts executing sequentially        | Parse, new training    |
+| **TrainingCompleted** | All attempts done; best_known selected | —                      |
+| **AttemptSelected**   | One attempt highlighted on map         | —                      |
+| **Error**             | API/validation/sim failure             | Depends on stage       |
 
 ---
 
@@ -197,4 +222,4 @@ TrainingCompleted (best_known marked, all trajectories visible)
 - [architecture.md](./architecture.md) — nearest MVP pipeline
 - [mvp-scope.md](./mvp-scope.md) — in/out of scope
 - [domain-model.md](./domain-model.md) — World2D, TrainingAttempt, AttemptTrajectory
-- [development-plan.md](./development-plan.md) — EPIC-10 2D Map Training UI
+- [development-plan.md](./development-plan.md) — EPIC-11 2D Map Training UI

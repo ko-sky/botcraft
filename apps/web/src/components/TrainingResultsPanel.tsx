@@ -2,6 +2,7 @@
 
 import { formatDurationMs, formatMeters, formatSignedMeters } from "../lib/formatters";
 import {
+  buildSelfLearningEvidenceView,
   describeLocalAiEvidence,
   formatLocalAiDisabledReason,
   formatTrainUpdateStatus,
@@ -51,6 +52,8 @@ export function TrainingResultsPanel({
   );
   const usedFallback =
     data.localAi.enabled && !data.localAi.available && "usedFallback" in data.localAi;
+
+  const selfLearning = buildSelfLearningEvidenceView(data.localAi, requestedStrategy);
 
   return (
     <>
@@ -238,6 +241,81 @@ export function TrainingResultsPanel({
             No AI-sourced patches were applied in this session.
           </p>
         ) : null}
+      </section>
+
+      <section className="panel panel--runtime-training-self-learning">
+        <h2 className="panel__title">Self-Learning Evidence</h2>
+        <p className="panel__body panel__body--muted">{selfLearning.headline}</p>
+        <div className="runtime-banner-row">
+          <span className="runtime-badge runtime-badge--neutral">
+            Strategy: {selfLearning.strategyLabel}
+          </span>
+          <span className={`runtime-badge runtime-badge--${selfLearning.controllerStatusTone}`}>
+            Controller: {selfLearning.controllerStatusLabel}
+          </span>
+          {selfLearning.isFallback ? (
+            <span className="runtime-badge runtime-badge--warning">Fallback to heuristic</span>
+          ) : null}
+          {selfLearning.trainUpdateLabel === "Policy updated" ? (
+            <span className="runtime-badge runtime-badge--success">Policy updated</span>
+          ) : null}
+        </div>
+        <dl className="baseline-summary">
+          <div className="baseline-summary__row">
+            <dt>Strategy</dt>
+            <dd>{selfLearning.strategyLabel}</dd>
+          </div>
+          <div className="baseline-summary__row">
+            <dt>Controller status</dt>
+            <dd>{selfLearning.controllerStatusLabel}</dd>
+          </div>
+          {selfLearning.showLearningDetails ? (
+            <>
+              {selfLearning.policyVersionLabel !== null ? (
+                <div className="baseline-summary__row">
+                  <dt>Policy version</dt>
+                  <dd className="mono-inline">{selfLearning.policyVersionLabel}</dd>
+                </div>
+              ) : null}
+              {selfLearning.trainUpdateLabel !== null ? (
+                <div className="baseline-summary__row">
+                  <dt>Train update</dt>
+                  <dd>{selfLearning.trainUpdateLabel}</dd>
+                </div>
+              ) : null}
+              {selfLearning.experienceCount !== null ? (
+                <div className="baseline-summary__row">
+                  <dt>Experience count</dt>
+                  <dd>{selfLearning.experienceCount}</dd>
+                </div>
+              ) : null}
+              {selfLearning.rewardMean !== null ? (
+                <div className="baseline-summary__row">
+                  <dt>Reward mean</dt>
+                  <dd className="mono-inline">{selfLearning.rewardMean.toFixed(3)}</dd>
+                </div>
+              ) : null}
+              {selfLearning.lossValue !== null ? (
+                <div className="baseline-summary__row">
+                  <dt>Loss</dt>
+                  <dd className="mono-inline">{selfLearning.lossValue.toFixed(4)}</dd>
+                </div>
+              ) : null}
+              {selfLearning.checkpointId !== null ? (
+                <div className="baseline-summary__row">
+                  <dt>Checkpoint</dt>
+                  <dd className="mono-inline">{selfLearning.checkpointId}</dd>
+                </div>
+              ) : null}
+              {selfLearning.nextSessionHint !== null ? (
+                <div className="baseline-summary__row">
+                  <dt>Next session</dt>
+                  <dd>{selfLearning.nextSessionHint}</dd>
+                </div>
+              ) : null}
+            </>
+          ) : null}
+        </dl>
       </section>
 
       <section className="panel panel--runtime-training-history">

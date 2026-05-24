@@ -6,10 +6,10 @@
 
 ModuBot separates **engineering reasoning** (this document) from **trainable control** ([ai-architecture.md](./ai-architecture.md)):
 
-| Layer                    | Technology             | Epic    |
-| ------------------------ | ---------------------- | ------- |
-| **Engineering LLM**      | Ollama                 | EPIC-14 _(post-MVP)_ |
-| **Trainable controller** | PyTorch policy network | EPIC-08 |
+| Layer                    | Technology             | Epic     |
+| ------------------------ | ---------------------- | -------- |
+| **Engineering LLM**      | Ollama                 | post-MVP |
+| **Trainable controller** | PyTorch policy network | EPIC-08  |
 
 The LLM **thinks and explains**. The controller **learns weights** from simulation. Neither replaces the deterministic simulator or static validator.
 
@@ -37,14 +37,14 @@ Same pattern applies to instruction critique and patch suggestions. LLM proposes
 
 ## Allowed LLM Tasks
 
-| Task                             | Input                                      | Output                                                    | Consumer                                |
-| -------------------------------- | ------------------------------------------ | --------------------------------------------------------- | --------------------------------------- |
-| **MissionIntent draft**          | `missionText`                              | Structured intent JSON                                    | API parser endpoint                     |
-| **Instruction generation**       | Domain context, script, result             | UI / README text                                          | Web UI                                  |
-| **Failed-run explanation**       | Mission, script, result, telemetry summary | Human-readable diagnosis                                  | Web UI                                  |
-| **Script critique**              | Failed run context                         | Constrained patch suggestions                             | Optimizer (via API)                     |
-| **Instruction patch suggestion** | Training history, failed run context       | Constrained `InstructionPatch` or `ScriptPatchSuggestion` | EPIC-07/08 apply; EPIC-14 LLM rationale |
-| **Demo text generation**         | Training session                           | Markdown report snippet                                   | GitHub README / export                  |
+| Task                             | Input                                      | Output                                                    | Consumer                                 |
+| -------------------------------- | ------------------------------------------ | --------------------------------------------------------- | ---------------------------------------- |
+| **MissionIntent draft**          | `missionText`                              | Structured intent JSON                                    | API parser endpoint                      |
+| **Instruction generation**       | Domain context, script, result             | UI / README text                                          | Web UI                                   |
+| **Failed-run explanation**       | Mission, script, result, telemetry summary | Human-readable diagnosis                                  | Web UI                                   |
+| **Script critique**              | Failed run context                         | Constrained patch suggestions                             | Optimizer (via API)                      |
+| **Instruction patch suggestion** | Training history, failed run context       | Constrained `InstructionPatch` or `ScriptPatchSuggestion` | EPIC-07/08 apply; post-MVP LLM rationale |
+| **Demo text generation**         | Training session                           | Markdown report snippet                                   | GitHub README / export                   |
 
 All structured outputs must conform to predefined JSON schemas validated by the API.
 
@@ -77,7 +77,7 @@ Environment variable: `LLM_PROVIDER`
 
 Default for EPIC-00 baseline: **`mock`**.
 
-### Mode Selection Logic _(EPIC-14 post-MVP)_
+### Mode Selection Logic _(post-MVP)_
 
 ```
 if LLM_PROVIDER === "mock"     → return fixture intent
@@ -182,7 +182,7 @@ API validates:
 
 Text-only output — no executable fields.
 
-## Prompting Guidelines _(EPIC-14 post-MVP)_
+## Prompting Guidelines _(post-MVP)_
 
 1. System prompt lists **allowed intent types** and **JSON schema only**
 2. Request JSON-only response, no markdown fences

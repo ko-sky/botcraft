@@ -190,6 +190,10 @@ class SuggestPatchRequest(BaseModel):
 
 class SuggestPatchResponse(BaseModel):
     proposal: LocalAiControllerProposal
+    policyVersionUsed: int = Field(ge=0)
+    checkpointIdUsed: str = Field(min_length=1)
+    activePolicyHeadId: PolicyHeadId
+    controllerVersion: str = Field(min_length=1)
 
 
 class PolicyHeadMetadata(BaseModel):
@@ -210,6 +214,14 @@ class ControllerMetadata(BaseModel):
     policyVersion: int = Field(ge=0)
     trainingSteps: int = Field(ge=0)
     checkpointLoaded: bool
+    checkpointId: str = Field(min_length=1)
+    checkpointPath: str = Field(min_length=1)
+    updateCount: int = Field(ge=0)
+    totalExperienceCount: int = Field(ge=0)
+    lastUpdatedAt: str | None = None
+    lastRewardMean: float | None = None
+    lastLossValue: float | None = None
+    activePolicyHeadId: PolicyHeadId
     policyHeads: list[PolicyHeadMetadata]
     endpoints: dict[str, str]
 
@@ -219,6 +231,46 @@ class HealthResponse(BaseModel):
     service: Literal["modubot-controller"]
     version: str
     trainingMode: str
+
+
+class CompactExperienceSummary(BaseModel):
+    sessionId: str = Field(min_length=1)
+    runId: str = Field(min_length=1)
+    reward: float
+    policyVersionAtPatch: int = Field(ge=0)
+    heuristicScaleHint: float | None = Field(default=None, gt=0)
+    proposedScale: float | None = Field(default=None, gt=0)
+
+
+class LastTrainUpdateSummary(BaseModel):
+    timestamp: str = Field(min_length=1)
+    policyVersionBefore: int = Field(ge=0)
+    policyVersionAfter: int = Field(ge=0)
+    checkpointIdAfter: str = Field(min_length=1)
+    experienceCount: int = Field(ge=0)
+    rewardMean: float
+    lossValue: float | None = None
+    activePolicyHeadId: PolicyHeadId
+    sourceSessionId: str | None = None
+    updateApplied: bool
+    experiences: list[CompactExperienceSummary] = Field(default_factory=list)
+
+
+class LearningStatusResponse(BaseModel):
+    """Read-only learning progress summary (EPIC-09 Stream F)."""
+
+    policyVersion: int = Field(ge=0)
+    updateCount: int = Field(ge=0)
+    totalExperienceCount: int = Field(ge=0)
+    lastRewardMean: float | None = None
+    lastLossValue: float | None = None
+    lastUpdatedAt: str | None = None
+    checkpointId: str = Field(min_length=1)
+    activePolicyHeadId: PolicyHeadId
+    experienceLogEnabled: bool
+    experienceLogPath: str
+    experienceLogEntryCount: int = Field(ge=0)
+    lastTrainUpdate: LastTrainUpdateSummary | None = None
 
 
 class TrainUpdateExperience(BaseModel):
@@ -238,10 +290,18 @@ class TrainUpdateRequest(BaseModel):
 
 
 class TrainUpdateResponse(BaseModel):
-    status: Literal["accepted", "accepted_stub"]
+    status: Literal["accepted", "accepted_stub", "skipped"]
     message: str
     policyHeadId: PolicyHeadId
     weightsUpdated: bool
-    experienceCount: int = Field(ge=1)
+    experienceCount: int = Field(ge=0)
     policyVersion: int = Field(ge=0)
     trainingSteps: int = Field(ge=0)
+    updateApplied: bool
+    policyVersionBefore: int = Field(ge=0)
+    policyVersionAfter: int = Field(ge=0)
+    checkpointIdBefore: str = Field(min_length=1)
+    checkpointIdAfter: str = Field(min_length=1)
+    rewardMean: float
+    lossValue: float | None = None
+    skippedReason: str | None = None

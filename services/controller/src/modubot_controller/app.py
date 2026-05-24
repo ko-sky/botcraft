@@ -1,9 +1,11 @@
 from fastapi import FastAPI, HTTPException
 
-from modubot_controller.config import CONTROLLER_VERSION, DEFAULT_POLICY_HEAD_ID, STRATEGY_ID, TRAINING_MODE
+from modubot_controller.config import CONTROLLER_VERSION, DEFAULT_POLICY_HEAD_ID, EXPERIENCE_LOG_ENABLED, STRATEGY_ID, TRAINING_MODE
 from modubot_controller.models import (
     ControllerMetadata,
     HealthResponse,
+    LastTrainUpdateSummary,
+    LearningStatusResponse,
     PolicyHeadMetadata,
     SuggestPatchRequest,
     SuggestPatchResponse,
@@ -49,6 +51,14 @@ def metadata() -> ControllerMetadata:
         policyVersion=meta.policy_version,
         trainingSteps=meta.training_steps,
         checkpointLoaded=meta.checkpoint_loaded,
+        checkpointId=meta.checkpoint_id,
+        checkpointPath=meta.checkpoint_path,
+        updateCount=meta.update_count,
+        totalExperienceCount=meta.total_experience_count,
+        lastUpdatedAt=meta.last_updated_at,
+        lastRewardMean=meta.last_reward_mean,
+        lastLossValue=meta.last_loss_value,
+        activePolicyHeadId=meta.active_policy_head_id,  # type: ignore[arg-type]
         policyHeads=[
             PolicyHeadMetadata(
                 id=DEFAULT_POLICY_HEAD_ID,
@@ -60,17 +70,58 @@ def metadata() -> ControllerMetadata:
         endpoints={
             "health": "GET /health",
             "metadata": "GET /metadata",
+            "learningStatus": "GET /learning/status",
             "suggest": "POST /suggest",
             "train": "POST /train",
         },
     )
 
 
+def _parse_last_train_update(raw: dict | None) -> LastTrainUpdateSummary | None:
+    if raw is None:
+        return None
+
+    try:
+        return LastTrainUpdateSummary.model_validate(raw)
+    except Exception:
+        return None
+
+
+@app.get("/learning/status", response_model=LearningStatusResponse)
+def learning_status() -> LearningStatusResponse:
+    store = get_policy_store()
+    meta = store.get_metadata()
+    last_raw = store.experience_log.read_last_entry()
+
+    return LearningStatusResponse(
+        policyVersion=meta.policy_version,
+        updateCount=meta.update_count,
+        totalExperienceCount=meta.total_experience_count,
+        lastRewardMean=meta.last_reward_mean,
+        lastLossValue=meta.last_loss_value,
+        lastUpdatedAt=meta.last_updated_at,
+        checkpointId=meta.checkpoint_id,
+        activePolicyHeadId=meta.active_policy_head_id,  # type: ignore[arg-type]
+        experienceLogEnabled=EXPERIENCE_LOG_ENABLED,
+        experienceLogPath=str(store.experience_log.log_path),
+        experienceLogEntryCount=store.experience_log.entry_count(),
+        lastTrainUpdate=_parse_last_train_update(last_raw),
+    )
+
+
 @app.post("/suggest", response_model=SuggestPatchResponse)
 def suggest_patch(body: SuggestPatchRequest) -> SuggestPatchResponse:
     store = get_policy_store()
+    meta = store.get_metadata()
     proposal = suggest_with_policy(body.context, store, request_id=body.requestId)
-    return SuggestPatchResponse(proposal=proposal)
+
+    return SuggestPatchResponse(
+        proposal=proposal,
+        policyVersionUsed=meta.policy_version,
+        checkpointIdUsed=meta.checkpoint_id,
+        activePolicyHeadId=body.context.activePolicyHead,
+        controllerVersion=CONTROLLER_VERSION,
+    )
 
 
 @app.post("/train", response_model=TrainUpdateResponse)
@@ -86,19 +137,32 @@ def train_update(body: TrainUpdateRequest) -> TrainUpdateResponse:
         )
 
     store = get_policy_store()
-    updated = store.train_on_experiences(body.experiences)
+    result = store.train_on_experiences(body.experiences)
     meta = store.get_metadata()
     policy_head_id = body.experiences[0].policyHeadId
 
+    status: str = "accepted"
+    if not result.update_applied and result.skipped_reason is not None:
+        status = "skipped"
+
     return TrainUpdateResponse(
-        status="accepted",
+        status=status,  # type: ignore[arg-type]
         message=(
-            f"Processed {len(body.experiences)} experience(s); "
-            f"policy v{meta.policy_version}, training steps {meta.training_steps}."
+            f"Processed {result.experience_count} experience(s); "
+            f"policy v{result.policy_version_before} → v{result.policy_version_after}, "
+            f"training steps {meta.training_steps}."
         ),
         policyHeadId=policy_head_id,
-        weightsUpdated=updated > 0,
-        experienceCount=len(body.experiences),
+        weightsUpdated=result.weight_updates > 0,
+        experienceCount=result.experience_count,
         policyVersion=meta.policy_version,
         trainingSteps=meta.training_steps,
+        updateApplied=result.update_applied,
+        policyVersionBefore=result.policy_version_before,
+        policyVersionAfter=result.policy_version_after,
+        checkpointIdBefore=result.checkpoint_id_before,
+        checkpointIdAfter=result.checkpoint_id_after,
+        rewardMean=result.reward_mean,
+        lossValue=result.loss_value,
+        skippedReason=result.skipped_reason,
     )

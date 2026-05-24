@@ -94,3 +94,5 @@ if [[ "$FAILURES" -gt 0 ]]; then
 fi
 
 echo "All Docker AI-lab smoke checks passed."
+echo
+echo "Tip: run 'pnpm docker:smoke:learning' for multi-session policy/checkpoint verification."

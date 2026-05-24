@@ -1,6 +1,10 @@
 import type { TrainingLoopResult } from "../schemas/loop.js";
 import { buildInstructionExperiencesFromLoopResult } from "../experience/buildInstructionUpdateExperience.js";
 import type { InstructionExperienceSessionView } from "../experience/schemas.js";
+import type {
+  LocalAiActiveSessionEvidence,
+  LocalAiFallbackSessionEvidence,
+} from "../localAi/api/sessionEvidence.js";
 import { buildInstructionSessionView } from "./adapters.js";
 import type { InstructionPatch, InstructionSessionView } from "./schemas.js";
 
@@ -11,29 +15,16 @@ export const LOCAL_AI_NOT_IMPLEMENTED = {
   reason: "not_implemented" as const,
 };
 
-export type LocalAiDisabledCompatibility = typeof LOCAL_AI_NOT_IMPLEMENTED;
-
-export type LocalAiActiveCompatibility = {
-  enabled: true;
-  available: true;
-  controllerVersion?: string;
-  trainingSteps: number;
-  policyVersion: number;
-  experiencesSubmitted: number;
-  trainUpdateStatus: "accepted" | "accepted_stub" | "skipped" | "failed";
-};
-
-export type LocalAiFallbackCompatibility = {
-  enabled: true;
+export type LocalAiDisabledCompatibility = {
+  enabled: false;
   available: false;
-  reason: "unavailable";
-  usedFallback: true;
+  reason: "not_implemented" | "not_configured";
 };
 
 export type LocalAiCompatibility =
   | LocalAiDisabledCompatibility
-  | LocalAiActiveCompatibility
-  | LocalAiFallbackCompatibility;
+  | LocalAiActiveSessionEvidence
+  | LocalAiFallbackSessionEvidence;
 
 /** Additive API compatibility view built from an existing loop result (Stream E). */
 export type TrainingCompatibilityView = {

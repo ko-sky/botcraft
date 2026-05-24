@@ -3,19 +3,27 @@
 from __future__ import annotations
 
 import json
+import pickle
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 import torch
 
-from modubot_controller.config import DEFAULT_POLICY_HEAD_ID
+from modubot_controller.config import DEFAULT_POLICY_HEAD_ID, EXPERIENCE_LOG_ENABLED
 from modubot_controller.models import LocalAiControllerContext, TrainUpdateExperience
+from modubot_controller.policy.checkpoint import build_checkpoint_id
 from modubot_controller.policy.constants import (
-    FEATURE_DIM,
     LEARNING_RATE,
     MOMENTUM_LR,
+    PATCH_MAX_DURATION_SCALE,
+    PATCH_MIN_DURATION_SCALE,
     REWARD_MOMENTUM_DECAY,
+)
+from modubot_controller.policy.deterministic import (
+    initialize_deterministic_policy,
+    is_deterministic_mode,
 )
 from modubot_controller.policy.features import extract_policy_features, heuristic_duration_scale
 from modubot_controller.policy.network import ModuleInstructionPolicy
@@ -24,40 +32,121 @@ from modubot_controller.policy.proposal import (
     build_error_proposal,
     build_no_proposal,
 )
+from modubot_controller.policy.train_update import (
+    apply_reward_weighted_supervised_update,
+    resolve_training_samples,
+)
+from modubot_controller.policy.experience_log import ExperienceLog
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
 
 @dataclass
 class PolicyStateMetadata:
     policy_version: int
+    checkpoint_id: str
+    checkpoint_path: str
     training_steps: int
     mode: str
     reward_momentum: float
     checkpoint_loaded: bool
+    update_count: int
+    total_experience_count: int
+    last_updated_at: str | None
+    last_reward_mean: float | None
+    last_loss_value: float | None
+    active_policy_head_id: str
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
+@dataclass
+class TrainResult:
+    update_applied: bool
+    policy_version_before: int
+    policy_version_after: int
+    checkpoint_id_before: str
+    checkpoint_id_after: str
+    experience_count: int
+    reward_mean: float
+    loss_value: float | None
+    skipped_reason: str | None
+    weight_updates: int
+    parameter_delta_norm: float | None = None
+
+
 class PolicyStore:
     """CPU-only module-aware policy with local checkpoint (gitignored)."""
 
-    def __init__(self, state_dir: Path) -> None:
+    def __init__(self, state_dir: Path, *, deterministic: bool | None = None) -> None:
         self.state_dir = state_dir
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.checkpoint_path = self.state_dir / "module_policy.pt"
         self.metadata_path = self.state_dir / "metadata.json"
+        self.experience_log = ExperienceLog(
+            self.state_dir / "experiences",
+            enabled=EXPERIENCE_LOG_ENABLED,
+        )
+        self._deterministic = deterministic if deterministic is not None else is_deterministic_mode()
 
         self.policy = ModuleInstructionPolicy()
+        if self._deterministic:
+            initialize_deterministic_policy(self.policy)
+
         self.optimizer = torch.optim.Adam(self.policy.parameters(), lr=LEARNING_RATE)
-        self.metadata = PolicyStateMetadata(
-            policy_version=0,
-            training_steps=0,
-            mode="trainable_baseline",
-            reward_momentum=0.0,
-            checkpoint_loaded=False,
-        )
+        self.metadata = self._baseline_metadata()
         self._last_suggest: dict[str, tuple[list[float], float]] = {}
         self._load()
+
+    def _baseline_metadata(self) -> PolicyStateMetadata:
+        mode = "deterministic_baseline" if self._deterministic else "trainable_baseline"
+        return PolicyStateMetadata(
+            policy_version=0,
+            checkpoint_id=build_checkpoint_id(0),
+            checkpoint_path=str(self.checkpoint_path),
+            training_steps=0,
+            mode=mode,
+            reward_momentum=0.0,
+            checkpoint_loaded=False,
+            update_count=0,
+            total_experience_count=0,
+            last_updated_at=None,
+            last_reward_mean=None,
+            last_loss_value=None,
+            active_policy_head_id=DEFAULT_POLICY_HEAD_ID,
+        )
+
+    @staticmethod
+    def _metadata_from_dict(meta: dict[str, Any], checkpoint_path: Path) -> PolicyStateMetadata:
+        policy_version = int(meta.get("policy_version", 0))
+        checkpoint_loaded = bool(meta.get("checkpoint_loaded", policy_version > 0))
+
+        return PolicyStateMetadata(
+            policy_version=policy_version,
+            checkpoint_id=str(meta.get("checkpoint_id", build_checkpoint_id(policy_version))),
+            checkpoint_path=str(meta.get("checkpoint_path", str(checkpoint_path))),
+            training_steps=int(meta.get("training_steps", 0)),
+            mode=str(meta.get("mode", "trainable_baseline")),
+            reward_momentum=float(meta.get("reward_momentum", 0.0)),
+            checkpoint_loaded=checkpoint_loaded,
+            update_count=int(meta.get("update_count", policy_version if checkpoint_loaded else 0)),
+            total_experience_count=int(
+                meta.get("total_experience_count", meta.get("training_steps", 0)),
+            ),
+            last_updated_at=meta.get("last_updated_at"),
+            last_reward_mean=(
+                float(meta["last_reward_mean"])
+                if meta.get("last_reward_mean") is not None
+                else None
+            ),
+            last_loss_value=(
+                float(meta["last_loss_value"]) if meta.get("last_loss_value") is not None else None
+            ),
+            active_policy_head_id=str(meta.get("active_policy_head_id", DEFAULT_POLICY_HEAD_ID)),
+        )
 
     def get_metadata(self) -> PolicyStateMetadata:
         return self.metadata
@@ -81,69 +170,93 @@ class PolicyStore:
             return fallback, 0.3, features
 
         adjusted = predicted + self.metadata.reward_momentum
-        clamped = max(0.5, min(4.0, adjusted))
+        clamped = max(PATCH_MIN_DURATION_SCALE, min(PATCH_MAX_DURATION_SCALE, adjusted))
         confidence = min(0.95, 0.45 + abs(clamped - 1.0) * 0.1)
 
         self._last_suggest[context.sessionId] = (features, clamped)
         return clamped, confidence, features
 
-    def train_on_experiences(self, experiences: list[TrainUpdateExperience]) -> int:
+    def train_on_experiences(self, experiences: list[TrainUpdateExperience]) -> TrainResult:
         if not experiences:
-            return 0
+            return TrainResult(
+                update_applied=False,
+                policy_version_before=self.metadata.policy_version,
+                policy_version_after=self.metadata.policy_version,
+                checkpoint_id_before=self.metadata.checkpoint_id,
+                checkpoint_id_after=self.metadata.checkpoint_id,
+                experience_count=0,
+                reward_mean=0.0,
+                loss_value=None,
+                skipped_reason="no_experiences",
+                weight_updates=0,
+                parameter_delta_norm=None,
+            )
 
         head_id = experiences[0].policyHeadId
-        self.policy.train()
-        self.optimizer.zero_grad()
-        updates = 0
+        policy_version_before = self.metadata.policy_version
+        checkpoint_id_before = self.metadata.checkpoint_id
         mean_reward = sum(entry.reward for entry in experiences) / len(experiences)
 
-        for experience in experiences:
-            cached = self._last_suggest.get(experience.sessionId)
-            feature_vector = experience.featureVector if experience.featureVector else None
+        self.metadata.training_steps += len(experiences)
+        self.metadata.total_experience_count += len(experiences)
+        self.metadata.active_policy_head_id = head_id
 
-            if feature_vector is None and cached is not None:
-                feature_vector = cached[0]
+        samples = resolve_training_samples(experiences, self._last_suggest)
+        update_outcome = apply_reward_weighted_supervised_update(
+            self.policy,
+            self.optimizer,
+            samples,
+            head_id=head_id,
+        )
 
-            if feature_vector is None or len(feature_vector) != FEATURE_DIM:
-                continue
+        skipped_reason: str | None = None
+        update_applied = update_outcome.updates > 0 and update_outcome.parameter_delta_norm > 0.0
 
-            features = torch.tensor([feature_vector], dtype=torch.float32, requires_grad=True)
-            predicted = self.policy(features, head_id)
-
-            if experience.proposedScale is not None:
-                target = torch.tensor([experience.proposedScale], dtype=torch.float32)
-            elif experience.heuristicScaleHint is not None:
-                target = torch.tensor([experience.heuristicScaleHint], dtype=torch.float32)
-            elif cached is not None:
-                target = torch.tensor([cached[1]], dtype=torch.float32)
-            else:
-                continue
-
-            weight = max(abs(experience.reward), 0.1)
-            if experience.reward < 0:
-                heuristic = experience.heuristicScaleHint
-                if heuristic is not None:
-                    target = torch.tensor([heuristic], dtype=torch.float32)
-
-            loss = weight * (predicted - target).pow(2).mean()
-            loss.backward()
-            updates += 1
-
-        if updates > 0:
-            self.optimizer.step()
+        if update_applied:
+            self.metadata.policy_version += 1
+            self.metadata.update_count += 1
+            self.metadata.checkpoint_id = build_checkpoint_id(self.metadata.policy_version)
+            self.metadata.checkpoint_loaded = True
+            self.metadata.last_updated_at = _utc_now_iso()
+            self.metadata.last_reward_mean = mean_reward
+            self.metadata.last_loss_value = update_outcome.loss_value
+            self._save()
+            self.experience_log.append_train_update(
+                experiences=experiences,
+                policy_version_before=policy_version_before,
+                policy_version_after=self.metadata.policy_version,
+                checkpoint_id_after=self.metadata.checkpoint_id,
+                reward_mean=mean_reward,
+                loss_value=update_outcome.loss_value,
+                active_policy_head_id=head_id,
+                update_applied=True,
+            )
         else:
+            self.metadata.last_loss_value = update_outcome.loss_value
             self.metadata.reward_momentum = (
                 REWARD_MOMENTUM_DECAY * self.metadata.reward_momentum
                 + MOMENTUM_LR * mean_reward * 0.01
             )
+            skipped_reason = (
+                "no_trainable_features" if update_outcome.updates == 0 else "zero_parameter_delta"
+            )
 
-        self.metadata.training_steps += len(experiences)
-        self.metadata.policy_version += 1
-        self.metadata.checkpoint_loaded = True
-        self._save()
-        return updates if updates > 0 else len(experiences)
+        return TrainResult(
+            update_applied=update_applied,
+            policy_version_before=policy_version_before,
+            policy_version_after=self.metadata.policy_version,
+            checkpoint_id_before=checkpoint_id_before,
+            checkpoint_id_after=self.metadata.checkpoint_id,
+            experience_count=len(experiences),
+            reward_mean=mean_reward,
+            loss_value=update_outcome.loss_value,
+            skipped_reason=skipped_reason,
+            weight_updates=update_outcome.updates,
+            parameter_delta_norm=update_outcome.parameter_delta_norm,
+        )
 
     def _save(self) -> None:
+        self.metadata.checkpoint_path = str(self.checkpoint_path)
         torch.save(
             {
                 "policy_state_dict": self.policy.state_dict(),
@@ -166,14 +279,18 @@ class PolicyStore:
             self.policy.load_state_dict(payload["policy_state_dict"])
             self.optimizer.load_state_dict(payload["optimizer_state_dict"])
             meta = payload.get("metadata", {})
-            self.metadata = PolicyStateMetadata(
-                policy_version=int(meta.get("policy_version", 0)),
-                training_steps=int(meta.get("training_steps", 0)),
-                mode=str(meta.get("mode", "trainable_baseline")),
-                reward_momentum=float(meta.get("reward_momentum", 0.0)),
-                checkpoint_loaded=True,
-            )
-        except (OSError, RuntimeError, KeyError, json.JSONDecodeError, TypeError, ValueError):
+            self.metadata = self._metadata_from_dict(meta, self.checkpoint_path)
+            self.metadata.checkpoint_loaded = True
+        except (
+            OSError,
+            RuntimeError,
+            KeyError,
+            json.JSONDecodeError,
+            TypeError,
+            ValueError,
+            EOFError,
+            pickle.UnpicklingError,
+        ):
             self.metadata.checkpoint_loaded = False
 
 
@@ -241,7 +358,11 @@ def suggest_with_policy(
     scale, confidence, _features = store.suggest_scale(context, context.activePolicyHead)
 
     fallback = heuristic_duration_scale(context)
-    if fallback is not None and not store.metadata.checkpoint_loaded and store.metadata.training_steps == 0:
+    if (
+        fallback is not None
+        and not store.metadata.checkpoint_loaded
+        and store.metadata.training_steps == 0
+    ):
         scale = fallback
         confidence = 0.65
 

@@ -11,6 +11,12 @@ PORT = int(os.environ.get("MODUBOT_CONTROLLER_PORT", "8081"))
 
 TRAINING_MODE = "trainable_baseline"
 
+EXPERIENCE_LOG_ENABLED = os.environ.get("MODUBOT_EXPERIENCE_LOG_ENABLED", "1").lower() not in (
+    "0",
+    "false",
+    "no",
+)
+
 _PACKAGE_ROOT = Path(__file__).resolve().parents[2]
 POLICY_STATE_DIR = Path(
     os.environ.get(

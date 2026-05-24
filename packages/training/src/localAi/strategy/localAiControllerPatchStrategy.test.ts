@@ -10,6 +10,7 @@ import { drive10mMissionIntent } from "@modubot/domain";
 import { buildTrainingRun } from "../../scoring/buildTrainingRun.js";
 import { LOCAL_AI_CONTROLLER_STRATEGY_ID } from "../constants.js";
 import type { LocalAiControllerClient } from "../client/types.js";
+import { createMockLocalAiTrainResult } from "../client/testFixtures.js";
 import { createLocalAiControllerPatchStrategy } from "./localAiControllerPatchStrategy.js";
 
 describe("createLocalAiControllerPatchStrategy", () => {
@@ -34,15 +35,12 @@ describe("createLocalAiControllerPatchStrategy", () => {
           ],
         },
       }),
-      train: async () => ({
-        status: "accepted_stub",
-        message: "ok",
-        policyHeadId: "motor_duration_v1",
-        weightsUpdated: false,
-        experienceCount: 1,
-        policyVersion: 0,
-        trainingSteps: 0,
-      }),
+      train: async () =>
+        createMockLocalAiTrainResult({
+          experienceCount: 1,
+          policyVersion: 0,
+          policyVersionAfter: 0,
+        }),
       getMetadata: async () => ({
         version: "0.1.0",
         strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,

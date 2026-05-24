@@ -1,4 +1,4 @@
-import { LOCAL_AI_CONTROLLER_STRATEGY_ID } from "@modubot/training";
+import { LOCAL_AI_CONTROLLER_STRATEGY_ID, createMockLocalAiTrainResult } from "@modubot/training";
 import type { LocalAiControllerClient } from "@modubot/training";
 import { afterEach, describe, expect, it } from "vitest";
 
@@ -46,15 +46,8 @@ function createInvalidProposalClient(): LocalAiControllerClient {
         ],
       },
     }),
-    train: async () => ({
-      status: "accepted_stub",
-      message: "ok",
-      policyHeadId: "motor_duration_v1",
-      weightsUpdated: false,
-      experienceCount: 0,
-      policyVersion: 0,
-      trainingSteps: 0,
-    }),
+    train: async () =>
+      createMockLocalAiTrainResult({ experienceCount: 0, policyVersion: 0, policyVersionAfter: 0 }),
     getMetadata: async () => ({
       version: "0.1.0-test",
       strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,
@@ -79,15 +72,8 @@ function createForbiddenFieldClient(): LocalAiControllerClient {
         script: { scriptId: "evil", robotId: "x", version: "1", commands: [] },
       },
     }),
-    train: async () => ({
-      status: "accepted_stub",
-      message: "ok",
-      policyHeadId: "motor_duration_v1",
-      weightsUpdated: false,
-      experienceCount: 0,
-      policyVersion: 0,
-      trainingSteps: 0,
-    }),
+    train: async () =>
+      createMockLocalAiTrainResult({ experienceCount: 0, policyVersion: 0, policyVersionAfter: 0 }),
     getMetadata: async () => ({
       version: "0.1.0-test",
       strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,
@@ -103,15 +89,8 @@ function createTimeoutClient(): LocalAiControllerClient {
     suggest: async () => {
       throw new Error("Local AI controller request timed out.");
     },
-    train: async () => ({
-      status: "accepted_stub",
-      message: "ok",
-      policyHeadId: "motor_duration_v1",
-      weightsUpdated: false,
-      experienceCount: 0,
-      policyVersion: 0,
-      trainingSteps: 0,
-    }),
+    train: async () =>
+      createMockLocalAiTrainResult({ experienceCount: 0, policyVersion: 0, policyVersionAfter: 0 }),
     getMetadata: async () => ({
       version: "0.1.0-test",
       strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,

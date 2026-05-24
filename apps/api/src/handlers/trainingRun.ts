@@ -1,15 +1,17 @@
 import { parseAndCompileMission } from "@modubot/compiler";
 import { runDriveDistanceSimulation } from "@modubot/sim";
 import {
+  buildCheckpointId,
+  buildLocalAiActiveSessionEvidence,
+  buildLocalAiFallbackSessionEvidence,
   buildTrainingExperienceView,
   createDefaultTrainingConfig,
   createLocalAiControllerPatchStrategy,
   defaultInstructionPatchStrategy,
   runTrainingLoop,
-  type LocalAiActiveCompatibility,
+  type LocalAiActiveSessionEvidence,
   type LocalAiCompatibility,
   type LocalAiControllerClient,
-  type LocalAiFallbackCompatibility,
   type TrainingLoopResult,
 } from "@modubot/training";
 import { ZodError } from "zod";
@@ -107,17 +109,10 @@ async function resolvePatchStrategy(params: {
 
   if (!available) {
     if (params.request.fallbackToHeuristic) {
-      const localAi: LocalAiFallbackCompatibility = {
-        enabled: true,
-        available: false,
-        reason: "unavailable",
-        usedFallback: true,
-      };
-
       return {
         ok: true,
         patchStrategy: defaultInstructionPatchStrategy,
-        localAi,
+        localAi: buildLocalAiFallbackSessionEvidence(),
         usedLocalAi: false,
       };
     }
@@ -140,14 +135,7 @@ async function resolvePatchStrategy(params: {
   return {
     ok: true,
     patchStrategy: createLocalAiControllerPatchStrategy({ client }),
-    localAi: {
-      enabled: true,
-      available: true,
-      trainingSteps: 0,
-      policyVersion: 0,
-      experiencesSubmitted: 0,
-      trainUpdateStatus: "skipped",
-    },
+    localAi: { enabled: false, available: false, reason: "not_implemented" },
     client,
     usedLocalAi: true,
   };
@@ -157,43 +145,46 @@ async function submitLocalAiTraining(params: {
   client: LocalAiControllerClient;
   sessionId: string;
   loopResult: TrainingLoopResult;
-  localAi: LocalAiActiveCompatibility;
-}): Promise<LocalAiActiveCompatibility> {
+}): Promise<LocalAiActiveSessionEvidence> {
   const experiences = buildTrainExperiences(params.sessionId, params.loopResult);
+  const metadataBefore = await params.client.getMetadata();
+  const policyVersionBefore = metadataBefore.policyVersion;
+  const checkpointIdBefore = metadataBefore.checkpointId ?? buildCheckpointId(policyVersionBefore);
+  const activePolicyHeadId = metadataBefore.activePolicyHeadId ?? "motor_duration_v1";
 
   if (experiences.length === 0) {
-    return {
-      ...params.localAi,
+    return buildLocalAiActiveSessionEvidence({
+      controllerVersion: metadataBefore.version,
+      activePolicyHeadId,
+      policyVersionBefore,
+      checkpointIdBefore,
       experiencesSubmitted: 0,
-      trainUpdateStatus: "skipped",
-    };
+      trainCalled: false,
+    });
   }
 
   try {
-    const metadata = await params.client.getMetadata();
     const trainResult = await params.client.train(experiences);
 
-    return {
-      enabled: true,
-      available: true,
-      controllerVersion: metadata.version,
-      trainingSteps: trainResult.trainingSteps,
-      policyVersion: trainResult.policyVersion,
+    return buildLocalAiActiveSessionEvidence({
+      controllerVersion: metadataBefore.version,
+      activePolicyHeadId,
+      policyVersionBefore,
+      checkpointIdBefore,
       experiencesSubmitted: experiences.length,
-      trainUpdateStatus: trainResult.status,
-    };
+      trainResult,
+      trainCalled: true,
+    });
   } catch {
-    const metadata = await params.client.getMetadata().catch(() => null);
-
-    return {
-      enabled: true,
-      available: true,
-      ...(metadata !== null ? { controllerVersion: metadata.version } : {}),
-      trainingSteps: metadata?.trainingSteps ?? params.localAi.trainingSteps,
-      policyVersion: metadata?.policyVersion ?? params.localAi.policyVersion,
+    return buildLocalAiActiveSessionEvidence({
+      controllerVersion: metadataBefore.version,
+      activePolicyHeadId,
+      policyVersionBefore,
+      checkpointIdBefore,
       experiencesSubmitted: experiences.length,
-      trainUpdateStatus: "failed",
-    };
+      trainCalled: true,
+      trainFailed: true,
+    });
   }
 }
 
@@ -252,7 +243,10 @@ export async function executeTrainingRun(
     return strategyResolution.response;
   }
 
-  let localAi = strategyResolution.localAi;
+  let localAi:
+    | LocalAiCompatibility
+    | LocalAiActiveSessionEvidence
+    | ReturnType<typeof buildLocalAiFallbackSessionEvidence> = strategyResolution.localAi;
 
   const loopResult = await runTrainingLoop({
     initialScript: compiled.script,
@@ -276,17 +270,11 @@ export async function executeTrainingRun(
     },
   });
 
-  if (
-    strategyResolution.usedLocalAi &&
-    strategyResolution.client !== undefined &&
-    localAi.enabled &&
-    localAi.available
-  ) {
+  if (strategyResolution.usedLocalAi && strategyResolution.client !== undefined) {
     localAi = await submitLocalAiTraining({
       client: strategyResolution.client,
       sessionId,
       loopResult,
-      localAi,
     });
   }
 

@@ -139,6 +139,13 @@ export function createLocalAiControllerClient(
           strategyId: string;
           trainingSteps: number;
           policyVersion: number;
+          checkpointId?: string;
+          activePolicyHeadId?: "motor_duration_v1";
+          updateCount?: number;
+          totalExperienceCount?: number;
+          lastRewardMean?: number;
+          lastLossValue?: number;
+          checkpointLoaded?: boolean;
         };
 
         return {
@@ -146,6 +153,19 @@ export function createLocalAiControllerClient(
           strategyId: body.strategyId,
           trainingSteps: body.trainingSteps,
           policyVersion: body.policyVersion,
+          ...(body.checkpointId !== undefined ? { checkpointId: body.checkpointId } : {}),
+          ...(body.activePolicyHeadId !== undefined
+            ? { activePolicyHeadId: body.activePolicyHeadId }
+            : {}),
+          ...(body.updateCount !== undefined ? { updateCount: body.updateCount } : {}),
+          ...(body.totalExperienceCount !== undefined
+            ? { totalExperienceCount: body.totalExperienceCount }
+            : {}),
+          ...(body.lastRewardMean !== undefined ? { lastRewardMean: body.lastRewardMean } : {}),
+          ...(body.lastLossValue !== undefined ? { lastLossValue: body.lastLossValue } : {}),
+          ...(body.checkpointLoaded !== undefined
+            ? { checkpointLoaded: body.checkpointLoaded }
+            : {}),
         };
       } catch (error) {
         throw mapAbortError(error);

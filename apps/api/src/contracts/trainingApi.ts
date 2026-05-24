@@ -6,6 +6,8 @@ import {
   instructionPatchSchema,
   instructionPatchSourceSchema,
   instructionSessionViewSchema,
+  localAiActiveSessionSchema,
+  localAiFallbackSessionSchema,
   trainingLoopStopReasonSchema,
   trainingRunSchema,
   trainingSessionStatusSchema,
@@ -80,24 +82,11 @@ export const localAiDisabledSchema = z.object({
   reason: z.enum(["not_implemented", "not_configured"]),
 });
 
-/** Active local AI session metadata — additive over heuristic fields. */
-export const localAiActiveSchema = z.object({
-  enabled: z.literal(true),
-  available: z.literal(true),
-  controllerVersion: z.string().min(1).optional(),
-  trainingSteps: z.number().int().nonnegative(),
-  policyVersion: z.number().int().nonnegative(),
-  experiencesSubmitted: z.number().int().nonnegative(),
-  trainUpdateStatus: z.enum(["accepted", "accepted_stub", "skipped", "failed"]),
-});
+/** Active local AI session — EPIC-08 legacy fields + EPIC-09 learning evidence. */
+export const localAiActiveSchema = localAiActiveSessionSchema;
 
-/** Explicit fallback to heuristic when controller was unavailable. */
-export const localAiFallbackSchema = z.object({
-  enabled: z.literal(true),
-  available: z.literal(false),
-  reason: z.literal("unavailable"),
-  usedFallback: z.literal(true),
-});
+/** Fallback when controller unavailable — heuristic run with learning evidence. */
+export const localAiFallbackSchema = localAiFallbackSessionSchema;
 
 export const localAiCompatibilitySchema = z.union([
   localAiDisabledSchema,

@@ -203,7 +203,7 @@ docker compose -f infra/docker-compose.local.yml --profile ai-lab config --servi
 
 ## Explicitly not implemented
 
-- Ollama / LLM engineering critic (moved to **post-MVP EPIC-14**)
+- Ollama / LLM engineering critic (post-MVP)
 - n8n workflow integration for training path
 - PPO / Gymnasium / full RL framework
 - GPU-only training or GPU in Docker
@@ -252,32 +252,31 @@ Frozen anchor (unchanged):
 
 ---
 
-## Handoff — EPIC-09 2D World & Target Mission Model
+## Handoff — EPIC-10 2D World & Target Mission Model
 
-**Next epic:** move from drive-distance line to **2D target-point missions** with trajectory-ready simulation output.
+**EPIC-09 (DONE)** delivered verifiable self-learning: policy checkpoint lifecycle, API/UI learning evidence, multi-session evaluation. **Next epic:** 2D target-point missions.
 
-| EPIC-09 should | Must not |
-| -------------- | -------- |
-| Add `World2D`, `Pose2D`, `TargetPoint`, `reach_point_2d` mission intent | Break EPIC-07 `drive_distance` regression contract |
-| Emit `AttemptTrajectory`, `finalPose`, `distanceToTarget` from simulation | Require Ollama or n8n |
-| Score attempts by target tolerance | Replace heuristic default or ModuleScript format |
-| Prepare trajectory data for EPIC-10 map UI | Implement full map UI (EPIC-10) |
+| EPIC-10 should                                                  | Must not                                         |
+| --------------------------------------------------------------- | ------------------------------------------------ |
+| Add `World2D`, `Pose2D`, `TargetPoint`, `reach_point_2d` intent | Break EPIC-07 `drive_distance` regression        |
+| Emit trajectory points + `finalPose` / `distanceToTarget`       | Require Ollama or n8n                            |
+| Extend simulation for 2D kinematics                             | Replace heuristic default or ModuleScript format |
 
-EPIC-08 deliverables EPIC-09 can rely on:
+EPIC-08/09 deliverables EPIC-10 can rely on:
 
-- `POST /training/run` with strategy metadata, patch reasons, and telemetry summaries
-- `packages/training/src/experience/` reward summaries
+- Verifiable self-learning loop with checkpoint reuse ([EPIC-09.md](./EPIC-09.md))
+- `POST /training/run` with strategy metadata, patch reasons, learning evidence
 - Instruction patch pipeline: heuristic default, `local_ai` opt-in
-- EPIC-07 anchor tests — preserve frozen regression
+- EPIC-07/08/09 safety regression suite
 
-**Roadmap note:** Ollama / n8n **Engineering Critic** moved to **post-MVP EPIC-14** — not on the critical path to the visual 2D map learning demo.
+**Roadmap note:** Ollama / n8n **Engineering Critic** is **post-MVP** — not on the critical path to the visual 2D map learning demo.
 
 Suggested starting points:
 
-- Extend `@modubot/domain` with World2D / TargetPoint schemas
-- Add `reach_point_2d` compiler path alongside existing `drive_distance`
-- Extend `SimulationResult` with trajectory and `distanceToTarget`
+- Domain schemas for 2D world and target missions
+- Simulation extensions for 2D pose and trajectory output
 - Keep rule-based parser default; no LLM dependency
+- Preserve EPIC-08 controller boundary and EPIC-09 learning evidence
 
 ---
 
