@@ -9,7 +9,7 @@ export const dslReadiness = {
   supportedModules: ["left_motor", "right_motor"] as const,
   referenceScript: "drive-10m-initial-script.json",
   validation: "static robot/module validation",
-  nextEpic: "EPIC-08 — Local AI Controller",
+  nextEpic: "EPIC-09 — Ollama Engineering Critic",
 } as const;
 
 /** Pretty-printed reference script (read-only example). */

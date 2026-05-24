@@ -1,0 +1,130 @@
+# ModuBot Local AI Controller (EPIC-08)
+
+Optional **Python + PyTorch** service that proposes bounded instruction patches for the ModuBot training loop. Module-aware architecture with a trainable **motor duration head** (first head). Does **not** execute robot commands, run simulation, or call the TypeScript API.
+
+## Requirements
+
+- Python **3.11+**
+- CPU only — no GPU, no external model downloads
+
+## Quick start
+
+```bash
+cd services/controller
+
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -e ".[dev]"
+
+# Run server (default http://127.0.0.1:8081)
+python -m modubot_controller.main
+```
+
+Environment overrides:
+
+| Variable                   | Default                             | Purpose                            |
+| -------------------------- | ----------------------------------- | ---------------------------------- |
+| `MODUBOT_CONTROLLER_HOST`  | `127.0.0.1`                         | Bind host                          |
+| `MODUBOT_CONTROLLER_PORT`  | `8081`                              | Bind port                          |
+| `MODUBOT_POLICY_STATE_DIR` | `services/controller/.local/policy` | Checkpoint + metadata (gitignored) |
+
+## Architecture — Module Instruction Policy
+
+```
+LocalAiControllerContext
+        │
+        ▼
+  feature extraction (module-aware: motor ratio, capabilities, metrics)
+        │
+        ▼
+  shared trunk (MLP)
+        │
+        ▼
+  motor_duration_v1 head  →  bounded duration scale  →  InstructionPatchChange[]
+```
+
+Future heads (speed, camera, …) plug into `ModuleInstructionPolicy.heads` without changing the HTTP boundary.
+
+## Endpoints
+
+| Method | Path        | Description                                    |
+| ------ | ----------- | ---------------------------------------------- |
+| `GET`  | `/health`   | Liveness + training mode                       |
+| `GET`  | `/metadata` | Policy version, training steps, head status    |
+| `POST` | `/suggest`  | Context → bounded patch proposal (uses policy) |
+| `POST` | `/train`    | Experience batch → updates weights + metadata  |
+
+`GET /metadata` returns `policyVersion`, `trainingSteps`, `checkpointLoaded`, `trainingMode`.
+
+### Suggest
+
+```bash
+curl -s http://127.0.0.1:8081/suggest \
+  -H "Content-Type: application/json" \
+  -d @examples/sample_context.json | python -m json.tool
+```
+
+Uses current PyTorch policy state. Falls back to heuristic scale when checkpoint is missing on first run.
+
+### Train / update
+
+```bash
+curl -s http://127.0.0.1:8081/train \
+  -H "Content-Type: application/json" \
+  -d '{
+    "experiences": [
+      {
+        "sessionId": "sess-smoke",
+        "runId": "run-0",
+        "reward": -7.168,
+        "policyHeadId": "motor_duration_v1",
+        "heuristicScaleHint": 3.53
+      }
+    ]
+  }' | python -m json.tool
+```
+
+Optional experience fields for richer learning (Stream C alignment):
+
+- `featureVector` — 10-dim context embedding
+- `heuristicScaleHint` — supervised nudge target
+- `proposedScale` — scale from prior suggest
+
+Checkpoints saved to `MODUBOT_POLICY_STATE_DIR` (gitignored).
+
+## Docker (optional ai-lab profile)
+
+Controller runs in Docker only when the **ai-lab** profile is enabled — baseline compose remains **web + api** only.
+
+```bash
+# From repo root — optional local AI runtime
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d controller api web
+
+# Smoke (controller + local_ai training via API)
+pnpm docker:smoke:ai-lab
+```
+
+Policy checkpoints persist in the named volume `controller_policy_data` (not committed to git). Host dev uses gitignored `services/controller/.local/policy`.
+
+## Tests & smoke
+
+```bash
+pytest
+bash scripts/smoke.sh   # metadata before/after train, suggest scale change
+pnpm docker:smoke:ai-lab   # from repo root, requires ai-lab compose
+```
+
+**Not part of CI** — TypeScript monorepo gates do not require this service.
+
+## Explicitly not implemented
+
+- PPO / Gymnasium / complex RL
+- Ollama / n8n in the local_ai path
+- GPU runtime
+- Web UI (browser calls `apps/api` only)
+
+## Related
+
+- [EPIC-08 boundary doc](../../docs/architecture-local-ai-controller-boundary-epic-08.md)
+- `@modubot/training` experience/reward layer (`packages/training/src/experience/`)
+- `apps/api` — `POST /training/run` with `trainingStrategy: local_ai`

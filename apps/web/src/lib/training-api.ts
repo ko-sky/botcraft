@@ -5,6 +5,8 @@ import type {
   ProductErrorResponse,
 } from "./product-api";
 
+export type TrainingPatchStrategyId = "heuristic" | "local_ai";
+
 export type TrainingRunRecord = {
   runId: string;
   runIndex: number;
@@ -36,6 +38,34 @@ export type TrainingRunRecord = {
     finalDistanceMeters: number;
   };
 };
+
+export type LocalAiDisabledCompatibility = {
+  enabled: false;
+  available: false;
+  reason: "not_implemented" | "not_configured";
+};
+
+export type LocalAiActiveCompatibility = {
+  enabled: true;
+  available: true;
+  controllerVersion?: string;
+  trainingSteps: number;
+  policyVersion: number;
+  experiencesSubmitted: number;
+  trainUpdateStatus: "accepted" | "accepted_stub" | "skipped" | "failed";
+};
+
+export type LocalAiFallbackCompatibility = {
+  enabled: true;
+  available: false;
+  reason: "unavailable";
+  usedFallback: true;
+};
+
+export type LocalAiCompatibility =
+  | LocalAiDisabledCompatibility
+  | LocalAiActiveCompatibility
+  | LocalAiFallbackCompatibility;
 
 export type TrainingRunSuccessData = {
   sessionId: string;
@@ -108,14 +138,11 @@ export type TrainingRunSuccessData = {
       field: string;
       previousValue: number;
       nextValue: number;
+      scaleFactor?: number;
     }>;
   }>;
   lastInstructionPatch: TrainingRunSuccessData["appliedInstructionPatches"][number] | null;
-  localAi: {
-    enabled: false;
-    available: false;
-    reason: "not_implemented" | "not_configured";
-  };
+  localAi: LocalAiCompatibility;
 };
 
 export type TrainingRunSuccessResponse = {
@@ -129,6 +156,8 @@ export type TrainingRunResponse = TrainingRunSuccessResponse | ProductErrorRespo
 export type TrainingRunRequest = {
   missionText: string;
   maxRuns?: number;
+  trainingStrategy?: TrainingPatchStrategyId;
+  fallbackToHeuristic?: boolean;
 };
 
 export class TrainingRunRequestError extends Error {

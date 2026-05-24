@@ -30,7 +30,7 @@ export async function buildServer(env: Env): Promise<FastifyInstance> {
   await registerMissionRunProductRoutes(app);
   await registerScriptProductRoutes(app);
   await registerSimulationRunProductRoutes(app);
-  await registerTrainingRunProductRoutes(app);
+  await registerTrainingRunProductRoutes(app, env);
 
   return app;
 }

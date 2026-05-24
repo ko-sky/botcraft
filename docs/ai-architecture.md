@@ -282,24 +282,18 @@ Deterministic heuristics, no neural network — delivered in `@modubot/training`
 
 Proves the **instruction patch pipeline**: parse → compile → simulate → patch → re-simulate → best selection. Report: [reports/EPIC-07.md](./reports/EPIC-07.md).
 
-### Level B — Trainable module-aware policy _(EPIC-08, after EPIC-07.5)_
+### Level B — Trainable module-aware policy _(EPIC-08 — DONE)_
 
 **Optional** patch strategy — **does not replace** Level A heuristic.
 
-| Mode                                         | Behavior                                                                                          |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| Default (no controller / heuristic strategy) | Same as EPIC-07: duration scale via `patchModuleScriptFromMetrics`, `POST /training/run`          |
-| AI strategy enabled                          | Controller proposes module-scoped instruction patch; backend applies + DSL validates + sim proves |
+| Mode | Behavior |
+| ---- | -------- |
+| Default (`trainingStrategy: heuristic` or omitted) | EPIC-07 duration scale via heuristic optimizer |
+| Opt-in (`trainingStrategy: local_ai`) | Controller proposes patch → API validates → DSL → sim → best run by physical result |
 
-Multi-head policy architecture; first head: **Motor Duration**:
+Implementation: `services/controller/` (Python/PyTorch CPU), `POST /training/run` orchestration in `apps/api`, Web strategy selector. Docker: controller in `--profile ai-lab` only.
 
-- Input: module graph, simulation summary, mission target, instruction candidate, optional observations
-- Output: proposed instruction patch (backend-owned apply + validate)
-- Updates weights from reward across simulation episodes
-
-EPIC-07.5 (Streams A–H) added terminology, pluggable strategies, API compatibility, and regression anchors so EPIC-08 plugs in without forking the training loop. See [architecture-migration-epic-07.5.md](./architecture-migration-epic-07.5.md) and [reports/EPIC-07.5.md](./reports/EPIC-07.5.md).
-
-This is the **weight update** path — not the LLM.
+Boundary: [architecture-local-ai-controller-boundary-epic-08.md](./architecture-local-ai-controller-boundary-epic-08.md). Report: [reports/EPIC-08.md](./reports/EPIC-08.md).
 
 ### Level C — LLM + RL together _(EPIC-07 + EPIC-08 + EPIC-09)_
 
@@ -335,7 +329,7 @@ This is the **weight update** path — not the LLM.
 | EPIC-06   | Simulation Runner API              | None — run script, return telemetry                            |
 | EPIC-07   | Training Loop / Script Optimizer   | **DONE** — Level A duration patches, `/training/run`, best run |
 | EPIC-07.5 | Module-aware migration prep        | **DONE** — terminology, strategies, regression contract        |
-| EPIC-08   | Local AI Controller                | Level B — **optional** AI strategy; Motor Duration Head first  |
+| EPIC-08   | Local AI Controller                | **DONE** — optional `local_ai` strategy; Motor Duration Head |
 | EPIC-09   | Ollama Engineering Critic          | Level C — LLM reasoning layer                                  |
 | EPIC-10+  | UI, telemetry history, demo polish | Presentation and persistence                                   |
 | EPIC-11+  | Instruction Runtime formalization  | Patch merge, diff, lifecycle states, observations              |

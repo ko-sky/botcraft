@@ -1,0 +1,17 @@
+#!/bin/sh
+# Remove Cursor attribution injected by IDE/CLI (Co-authored-by, Made-with).
+MSG_FILE="${1:?}"
+
+if [ ! -f "$MSG_FILE" ]; then
+  exit 0
+fi
+
+# macOS sed requires '' after -i; Linux does not — try both.
+if sed -i '' '/[Cc]o-authored-by:.*cursoragent@cursor\.com/d' "$MSG_FILE" 2>/dev/null; then
+  sed -i '' '/Made-with:.*Cursor/d' "$MSG_FILE" 2>/dev/null || true
+else
+  sed -i '/[Cc]o-authored-by:.*cursoragent@cursor\.com/d' "$MSG_FILE" 2>/dev/null || true
+  sed -i '/Made-with:.*Cursor/d' "$MSG_FILE" 2>/dev/null || true
+fi
+
+exit 0

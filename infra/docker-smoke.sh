@@ -136,6 +136,20 @@ else
   fail "POST /training/run missing localAi not_implemented placeholder"
 fi
 
+CONTROLLER_BASE_URL="${CONTROLLER_BASE_URL:-http://localhost:8081}"
+controller_health_status="$(curl -sS -o /dev/null -w '%{http_code}' "${CONTROLLER_BASE_URL}/health" 2>/dev/null || echo 000)"
+
+if [[ "$controller_health_status" == "200" ]]; then
+  echo "SKIP  POST /training/run local_ai unavailable — optional controller is running (stop ai-lab profile for baseline-only check)"
+else
+  local_ai_unavailable="$(check_http POST /training/run 503 '{"missionText":"drive 10 meters","trainingStrategy":"local_ai","fallbackToHeuristic":false}')"
+  if echo "$local_ai_unavailable" | grep -q 'LOCAL_AI_UNAVAILABLE'; then
+    pass "POST /training/run local_ai unavailable without optional controller"
+  else
+    fail "POST /training/run expected LOCAL_AI_UNAVAILABLE when controller is not running"
+  fi
+fi
+
 echo
 if [[ "$FAILURES" -gt 0 ]]; then
   echo "${FAILURES} check(s) failed."

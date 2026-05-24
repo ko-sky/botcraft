@@ -41,8 +41,9 @@ export default function HomePage() {
             <div>
               <p className="panel__label">Instruction updates</p>
               <p className="panel__body">
-                Training applies heuristic patches to motor instructions, validates each candidate,
-                and keeps the best known result. Local AI arrives in EPIC-08.
+                Training applies bounded patches via heuristic optimizer (default) or optional local
+                AI controller through the API. Best known instruction is selected by simulation
+                result.
               </p>
             </div>
             <div>

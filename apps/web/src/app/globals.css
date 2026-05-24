@@ -175,6 +175,23 @@ textarea {
   grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
 }
 
+.runtime-field--checkbox {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.runtime-field--checkbox .runtime-field__label {
+  text-transform: none;
+  letter-spacing: normal;
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.runtime-field--checkbox input {
+  margin-top: 0.2rem;
+}
+
 .runtime-field {
   display: flex;
   flex-direction: column;

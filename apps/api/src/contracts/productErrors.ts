@@ -14,6 +14,7 @@ export const PRODUCT_ERROR_CODES = {
   SCRIPT_VALIDATION_FAILED: "SCRIPT_VALIDATION_FAILED",
   SIMULATION_FAILED: "SIMULATION_FAILED",
   TRAINING_FAILED: "TRAINING_FAILED",
+  LOCAL_AI_UNAVAILABLE: "LOCAL_AI_UNAVAILABLE",
   INTERNAL_ERROR: "INTERNAL_ERROR",
 } as const;
 
@@ -76,6 +77,8 @@ export function getHttpStatusForProductError(code: ProductErrorCode): number {
       return 500;
     case PRODUCT_ERROR_CODES.TRAINING_FAILED:
       return 422;
+    case PRODUCT_ERROR_CODES.LOCAL_AI_UNAVAILABLE:
+      return 503;
     default:
       return 422;
   }

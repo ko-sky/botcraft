@@ -31,3 +31,5 @@ export * from "./scoring/deriveMetrics.js";
 export * from "./scoring/selectBestRun.js";
 export * from "./scoring/telemetrySummary.js";
 export * from "./instruction/index.js";
+export * from "./localAi/index.js";
+export * from "./experience/index.js";

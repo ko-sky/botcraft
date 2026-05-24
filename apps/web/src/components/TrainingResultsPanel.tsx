@@ -2,19 +2,40 @@
 
 import { formatDurationMs, formatMeters, formatSignedMeters } from "../lib/formatters";
 import {
+  describeLocalAiEvidence,
+  formatLocalAiDisabledReason,
+  formatTrainUpdateStatus,
+  formatTrainingStrategyId,
+} from "../lib/local-ai-formatters";
+import {
   buildScriptCommandDiff,
   formatPatchSource,
   formatStopReason,
   prettyPrintModuleScript,
   resolveRunInstructionUpdateReason,
 } from "../lib/script-diff";
-import type { TrainingRunSuccessData } from "../lib/training-api";
+import type { TrainingPatchStrategyId, TrainingRunSuccessData } from "../lib/training-api";
 
 type TrainingResultsPanelProps = {
   data: TrainingRunSuccessData;
+  requestedStrategy: TrainingPatchStrategyId;
+  requestedFallback: boolean;
 };
 
-export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
+function formatPatchChangeSummary(
+  change: TrainingRunSuccessData["appliedInstructionPatches"][number]["changes"][number],
+): string {
+  const scale =
+    change.scaleFactor !== undefined ? ` (scale ${change.scaleFactor.toFixed(3)}×)` : "";
+
+  return `${change.moduleId}.${change.field}: ${change.previousValue} → ${change.nextValue}${scale}`;
+}
+
+export function TrainingResultsPanel({
+  data,
+  requestedStrategy,
+  requestedFallback,
+}: TrainingResultsPanelProps) {
   const bestRunRecord =
     data.bestRun !== null ? data.runs.find((run) => run.runId === data.bestRun?.runId) : undefined;
 
@@ -25,6 +46,11 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
       : "No instruction update — best run kept the initial compile.";
 
   const patchSourceLabel = formatPatchSource(data.trainingStrategy.patchSource);
+  const aiPatches = data.appliedInstructionPatches.filter(
+    (patch) => patch.source === "ai_controller",
+  );
+  const usedFallback =
+    data.localAi.enabled && !data.localAi.available && "usedFallback" in data.localAi;
 
   return (
     <>
@@ -33,7 +59,7 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
         <p className="domain-notice">
           Training does not magically solve the mission. It simulates the current instruction,
           measures undershoot or overshoot, applies a bounded patch to motor commands, re-runs, and
-          selects the best known instruction by physical result.
+          selects the best known instruction by physical result — not by AI self-report.
         </p>
         <div className="runtime-banner-row">
           <span
@@ -49,6 +75,12 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
           <span className="runtime-badge runtime-badge--neutral">
             Patch source: {patchSourceLabel}
           </span>
+          <span className="runtime-badge runtime-badge--neutral">
+            Requested: {formatTrainingStrategyId(requestedStrategy)}
+          </span>
+          {usedFallback ? (
+            <span className="runtime-badge runtime-badge--warning">Heuristic fallback used</span>
+          ) : null}
           {data.improvementSummary.reachedTarget ? (
             <span className="runtime-badge runtime-badge--success">Target reached</span>
           ) : (
@@ -66,12 +98,20 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
             <dd>{data.improvementSummary.runCount}</dd>
           </div>
           <div className="baseline-summary__row">
-            <dt>Patch strategy</dt>
+            <dt>Requested strategy</dt>
+            <dd>{formatTrainingStrategyId(requestedStrategy)}</dd>
+          </div>
+          <div className="baseline-summary__row">
+            <dt>Applied patch strategy</dt>
             <dd>
               <span className="mono-inline">{data.trainingStrategy.id}</span>
               {" — "}
               {data.trainingStrategy.description}
             </dd>
+          </div>
+          <div className="baseline-summary__row">
+            <dt>Fallback allowed</dt>
+            <dd>{requestedFallback ? "Yes" : "No"}</dd>
           </div>
           <div className="baseline-summary__row">
             <dt>Target</dt>
@@ -110,13 +150,94 @@ export function TrainingResultsPanel({ data }: TrainingResultsPanelProps) {
               </dd>
             </div>
           ) : null}
-          {data.bestRun ? (
+          {data.instructionView.bestKnown ? (
             <div className="baseline-summary__row">
               <dt>Best known instruction</dt>
-              <dd>{data.bestRun.selectionReason}</dd>
+              <dd>{data.instructionView.bestKnown.selectionReason}</dd>
             </div>
           ) : null}
         </dl>
+      </section>
+
+      <section className="panel panel--runtime-training-local-ai">
+        <h2 className="panel__title">Local AI Evidence</h2>
+        <p className="panel__body panel__body--muted">
+          Controller access is API-mediated only — the browser never calls{" "}
+          <span className="mono-inline">services/controller</span> directly.
+        </p>
+        <div className="runtime-banner-row">
+          {!data.localAi.enabled ? (
+            <span className="runtime-badge runtime-badge--neutral">
+              {formatLocalAiDisabledReason(data.localAi.reason)}
+            </span>
+          ) : data.localAi.available ? (
+            <span className="runtime-badge runtime-badge--success">Controller available</span>
+          ) : (
+            <span className="runtime-badge runtime-badge--warning">Controller unavailable</span>
+          )}
+          {usedFallback ? (
+            <span className="runtime-badge runtime-badge--warning">
+              Fallback to heuristic optimizer
+            </span>
+          ) : null}
+        </div>
+        <dl className="baseline-summary">
+          <div className="baseline-summary__row">
+            <dt>Evidence summary</dt>
+            <dd>{describeLocalAiEvidence(data.localAi)}</dd>
+          </div>
+          {data.localAi.enabled && data.localAi.available ? (
+            <>
+              {data.localAi.controllerVersion !== undefined ? (
+                <div className="baseline-summary__row">
+                  <dt>Controller version</dt>
+                  <dd className="mono-inline">{data.localAi.controllerVersion}</dd>
+                </div>
+              ) : null}
+              <div className="baseline-summary__row">
+                <dt>Policy version</dt>
+                <dd>{data.localAi.policyVersion}</dd>
+              </div>
+              <div className="baseline-summary__row">
+                <dt>Training steps</dt>
+                <dd>{data.localAi.trainingSteps}</dd>
+              </div>
+              <div className="baseline-summary__row">
+                <dt>Experiences submitted</dt>
+                <dd>{data.localAi.experiencesSubmitted}</dd>
+              </div>
+              <div className="baseline-summary__row">
+                <dt>Train/update status</dt>
+                <dd>{formatTrainUpdateStatus(data.localAi.trainUpdateStatus)}</dd>
+              </div>
+            </>
+          ) : null}
+        </dl>
+        {aiPatches.length > 0 ? (
+          <>
+            <p className="panel__label">AI controller proposals (validated & applied by API)</p>
+            <ul className="runtime-issue-list">
+              {aiPatches.map((patch, index) => (
+                <li key={`${patch.strategyId}-${index}`}>
+                  <span className="mono-inline">{patch.status}</span> — {patch.rationale}
+                  {patch.changes.length > 0 ? (
+                    <ul className="runtime-issue-list">
+                      {patch.changes.map((change, changeIndex) => (
+                        <li key={`${change.moduleId}-${changeIndex}`}>
+                          {formatPatchChangeSummary(change)}
+                        </li>
+                      ))}
+                    </ul>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : requestedStrategy === "local_ai" && !usedFallback ? (
+          <p className="panel__body panel__body--muted">
+            No AI-sourced patches were applied in this session.
+          </p>
+        ) : null}
       </section>
 
       <section className="panel panel--runtime-training-history">

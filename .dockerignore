@@ -9,3 +9,8 @@ coverage
 .env.*
 !.env.example
 .DS_Store
+services/controller/.venv
+services/controller/.local
+services/controller/.pytest_cache
+services/controller/**/__pycache__
+services/controller/*.egg-info

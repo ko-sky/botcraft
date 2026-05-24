@@ -13,6 +13,8 @@ services:
       API_PORT: 4000
       CORS_ORIGIN: http://localhost:3000
       LLM_PROVIDER: mock
+      LOCAL_AI_CONTROLLER_URL: http://controller:8081
+      LOCAL_AI_CONTROLLER_TIMEOUT_MS: 10000
     healthcheck:
       test:
         [
@@ -106,10 +108,40 @@ services:
     #           count: all
     #           capabilities: [gpu]
 
+  controller:
+    profiles: ["ai-lab"]
+    build:
+      context: ../services/controller
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "8081:8081"
+    environment:
+      MODUBOT_CONTROLLER_HOST: 0.0.0.0
+      MODUBOT_CONTROLLER_PORT: 8081
+      MODUBOT_POLICY_STATE_DIR: /data/policy
+    volumes:
+      - controller_policy_data:/data/policy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8081/health')",
+        ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 45s
+    networks:
+      - modubot-net
+
 volumes:
   n8n_data:
   n8n_postgres_data:
   ollama_data:
+  controller_policy_data:
 
 networks:
   modubot-net:

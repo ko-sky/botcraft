@@ -1,0 +1,16 @@
+"""Shared policy bounds — aligned with @modubot/training patching constants."""
+
+PATCH_MIN_DURATION_MS = 1
+PATCH_MIN_DURATION_SCALE = 0.5
+PATCH_MAX_DURATION_SCALE = 4.0
+
+FEATURE_DIM = 10
+HIDDEN_DIM = 32
+TRUNK_DIM = 16
+HEAD_HIDDEN_DIM = 8
+
+DEFAULT_POLICY_HEAD_ID = "motor_duration_v1"
+
+LEARNING_RATE = 1e-3
+MOMENTUM_LR = 0.02
+REWARD_MOMENTUM_DECAY = 0.9

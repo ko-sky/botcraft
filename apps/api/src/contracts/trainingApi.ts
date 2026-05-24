@@ -10,6 +10,7 @@ import {
   trainingRunSchema,
   trainingSessionStatusSchema,
   type BestRunSelection,
+  type LocalAiCompatibility as TrainingLocalAiCompatibility,
   type TrainingLoopResult,
   type TrainingRun,
 } from "@modubot/training";
@@ -39,10 +40,16 @@ export const TRAINING_API_ROUTES = {
   },
 } as const;
 
+export const TRAINING_STRATEGY_IDS = ["heuristic", "local_ai"] as const;
+
 export const trainingRunRequestSchema = z.object({
   missionText: z.string().min(1),
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID).optional(),
   maxRuns: z.number().int().min(TRAINING_MAX_RUNS_MIN).max(TRAINING_MAX_RUNS_MAX).optional(),
+  /** Patch strategy — defaults to EPIC-07 heuristic. */
+  trainingStrategy: z.enum(TRAINING_STRATEGY_IDS).optional().default("heuristic"),
+  /** When local_ai is unavailable, fall back to heuristic instead of failing. */
+  fallbackToHeuristic: z.boolean().optional().default(false),
 });
 
 export type TrainingRunRequest = z.infer<typeof trainingRunRequestSchema>;
@@ -66,12 +73,37 @@ export const trainingPatchStrategySchema = z.object({
 
 export type TrainingPatchStrategy = z.infer<typeof trainingPatchStrategySchema>;
 
-/** Placeholder until EPIC-08 local AI controller — additive, always disabled today. */
-export const localAiCompatibilitySchema = z.object({
+/** Placeholder when heuristic is used — local AI not requested. */
+export const localAiDisabledSchema = z.object({
   enabled: z.literal(false),
   available: z.literal(false),
   reason: z.enum(["not_implemented", "not_configured"]),
 });
+
+/** Active local AI session metadata — additive over heuristic fields. */
+export const localAiActiveSchema = z.object({
+  enabled: z.literal(true),
+  available: z.literal(true),
+  controllerVersion: z.string().min(1).optional(),
+  trainingSteps: z.number().int().nonnegative(),
+  policyVersion: z.number().int().nonnegative(),
+  experiencesSubmitted: z.number().int().nonnegative(),
+  trainUpdateStatus: z.enum(["accepted", "accepted_stub", "skipped", "failed"]),
+});
+
+/** Explicit fallback to heuristic when controller was unavailable. */
+export const localAiFallbackSchema = z.object({
+  enabled: z.literal(true),
+  available: z.literal(false),
+  reason: z.literal("unavailable"),
+  usedFallback: z.literal(true),
+});
+
+export const localAiCompatibilitySchema = z.union([
+  localAiDisabledSchema,
+  localAiActiveSchema,
+  localAiFallbackSchema,
+]);
 
 export type LocalAiCompatibility = z.infer<typeof localAiCompatibilitySchema>;
 
@@ -105,7 +137,7 @@ export const trainingRunResponseDataSchema = z.object({
   appliedInstructionPatches: z.array(instructionPatchSchema),
   /** Last successful instruction patch, if any. */
   lastInstructionPatch: instructionPatchSchema.nullable(),
-  /** EPIC-08 local AI placeholder — not active in EPIC-07.5. */
+  /** EPIC-08 local AI session metadata — heuristic default returns disabled placeholder. */
   localAi: localAiCompatibilitySchema,
 });
 
@@ -152,13 +184,16 @@ export function buildTrainingRunResponseData(params: {
   compileNotes: z.infer<typeof compilerNoteSchema>[];
   strategy: z.infer<typeof compileStrategySchema>;
   robotId?: typeof PRODUCT_DEFAULT_ROBOT_ID;
+  localAi?: TrainingLocalAiCompatibility;
 }): TrainingRunResponseData {
   const { runs, bestRun } = params.loopResult.session;
   const initialRun = runs[0]!;
   const bestRecord =
     bestRun === null ? initialRun : (runs.find((run) => run.runId === bestRun.runId) ?? initialRun);
 
-  const compatibility = buildTrainingCompatibilityView(params.loopResult);
+  const compatibility = buildTrainingCompatibilityView(params.loopResult, {
+    ...(params.localAi !== undefined ? { localAi: params.localAi } : {}),
+  });
 
   return trainingRunResponseDataSchema.parse({
     sessionId: params.sessionId,

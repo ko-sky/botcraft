@@ -18,12 +18,21 @@ import { formatDistanceMeters, formatToleranceMeters } from "../lib/domain-basel
 import {
   fetchTrainingRun,
   TrainingRunRequestError,
+  type TrainingPatchStrategyId,
   type TrainingRunSuccessData,
 } from "../lib/training-api";
+import { TRAINING_STRATEGY_OPTIONS, formatTrainingStrategyId } from "../lib/local-ai-formatters";
 import { TrainingResultsPanel } from "./TrainingResultsPanel";
 
 const DEFAULT_MISSION_TEXT = "drive 10 meters";
 const DEFAULT_MAX_RUNS = 5;
+const DEFAULT_TRAINING_STRATEGY: TrainingPatchStrategyId = "heuristic";
+
+type TrainingRequestMeta = {
+  strategy: TrainingPatchStrategyId;
+  fallbackToHeuristic: boolean;
+  maxRuns: number;
+};
 
 type MissionRunState =
   | { kind: "idle" }
@@ -33,9 +42,19 @@ type MissionRunState =
 
 type TrainingRunState =
   | { kind: "idle" }
-  | { kind: "loading"; missionText: string }
-  | { kind: "success"; data: TrainingRunSuccessData; requestLabel: string }
-  | { kind: "error"; missionText: string; error: ProductErrorResponse };
+  | { kind: "loading"; missionText: string; request: TrainingRequestMeta }
+  | {
+      kind: "success";
+      data: TrainingRunSuccessData;
+      requestLabel: string;
+      request: TrainingRequestMeta;
+    }
+  | {
+      kind: "error";
+      missionText: string;
+      error: ProductErrorResponse;
+      request: TrainingRequestMeta;
+    };
 
 type ActiveView = "mission" | "training";
 
@@ -65,7 +84,15 @@ function buildNetworkError(error: unknown): ProductErrorResponse {
   };
 }
 
-function PipelineErrorPanel({ title, error }: { title: string; error: ProductErrorResponse }) {
+function PipelineErrorPanel({
+  title,
+  error,
+  hint,
+}: {
+  title: string;
+  error: ProductErrorResponse;
+  hint?: string;
+}) {
   return (
     <section className="panel panel--runtime-error">
       <h2 className="panel__title">{title}</h2>
@@ -76,6 +103,7 @@ function PipelineErrorPanel({ title, error }: { title: string; error: ProductErr
         ) : null}
       </div>
       <p className="runtime-status">{error.error.message}</p>
+      {hint ? <p className="panel__body panel__body--muted">{hint}</p> : null}
       {error.error.issues && error.error.issues.length > 0 ? (
         <ul className="runtime-issue-list">
           {error.error.issues.map((issue) => (
@@ -93,6 +121,9 @@ function PipelineErrorPanel({ title, error }: { title: string; error: ProductErr
 export function MissionRuntimeLab() {
   const [missionText, setMissionText] = useState(DEFAULT_MISSION_TEXT);
   const [maxRuns, setMaxRuns] = useState(DEFAULT_MAX_RUNS);
+  const [trainingStrategy, setTrainingStrategy] =
+    useState<TrainingPatchStrategyId>(DEFAULT_TRAINING_STRATEGY);
+  const [fallbackToHeuristic, setFallbackToHeuristic] = useState(false);
   const [missionState, setMissionState] = useState<MissionRunState>({ kind: "idle" });
   const [trainingState, setTrainingState] = useState<TrainingRunState>({ kind: "idle" });
   const [activeView, setActiveView] = useState<ActiveView>("mission");
@@ -145,19 +176,28 @@ export function MissionRuntimeLab() {
       return;
     }
 
+    const requestMeta: TrainingRequestMeta = {
+      strategy: trainingStrategy,
+      fallbackToHeuristic,
+      maxRuns,
+    };
+
     setActiveView("training");
-    setTrainingState({ kind: "loading", missionText: trimmed });
+    setTrainingState({ kind: "loading", missionText: trimmed, request: requestMeta });
 
     try {
       const data = await fetchTrainingRun({
         missionText: trimmed,
         maxRuns,
+        trainingStrategy,
+        fallbackToHeuristic,
       });
 
       setTrainingState({
         kind: "success",
         data,
         requestLabel: trimmed,
+        request: requestMeta,
       });
     } catch (error) {
       if (error instanceof TrainingRunRequestError) {
@@ -165,6 +205,7 @@ export function MissionRuntimeLab() {
           kind: "error",
           missionText: trimmed,
           error: error.response,
+          request: requestMeta,
         });
         return;
       }
@@ -173,12 +214,19 @@ export function MissionRuntimeLab() {
         kind: "error",
         missionText: trimmed,
         error: buildNetworkError(error),
+        request: requestMeta,
       });
     }
   };
 
   const missionData = missionState.kind === "success" ? missionState.data : undefined;
   const trainingData = trainingState.kind === "success" ? trainingState.data : undefined;
+  const trainingRequestMeta =
+    trainingState.kind === "success" ||
+    trainingState.kind === "error" ||
+    trainingState.kind === "loading"
+      ? trainingState.request
+      : undefined;
 
   const viewportTraining = activeView === "training" && trainingData !== undefined;
   const trackTargetMeters = viewportTraining
@@ -220,6 +268,38 @@ export function MissionRuntimeLab() {
           />
         </label>
         <label className="runtime-field">
+          <span className="runtime-field__label">Training strategy</span>
+          <select
+            className="runtime-input"
+            value={trainingStrategy}
+            onChange={(event) => setTrainingStrategy(event.target.value as TrainingPatchStrategyId)}
+            disabled={isBusy}
+          >
+            {TRAINING_STRATEGY_OPTIONS.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <span className="panel__body panel__body--muted">
+            {
+              TRAINING_STRATEGY_OPTIONS.find((option) => option.id === trainingStrategy)
+                ?.description
+            }
+          </span>
+        </label>
+        <label className="runtime-field runtime-field--checkbox">
+          <input
+            type="checkbox"
+            checked={fallbackToHeuristic}
+            onChange={(event) => setFallbackToHeuristic(event.target.checked)}
+            disabled={isBusy || trainingStrategy !== "local_ai"}
+          />
+          <span className="runtime-field__label">
+            Fall back to heuristic if local AI controller is unavailable
+          </span>
+        </label>
+        <label className="runtime-field">
           <span className="runtime-field__label">Training max runs</span>
           <input
             className="runtime-input runtime-input--compact"
@@ -258,7 +338,8 @@ export function MissionRuntimeLab() {
         {trainingState.kind === "loading" ? (
           <p className="runtime-status runtime-status--loading" aria-live="polite">
             Running instruction update loop for{" "}
-            <span className="mono-inline">{trainingState.missionText}</span> (up to {maxRuns} runs)
+            <span className="mono-inline">{trainingState.missionText}</span> (
+            {formatTrainingStrategyId(trainingState.request.strategy)}, up to {maxRuns} runs)
           </p>
         ) : null}
       </section>
@@ -337,7 +418,15 @@ export function MissionRuntimeLab() {
       ) : null}
 
       {trainingState.kind === "error" ? (
-        <PipelineErrorPanel title="Training Error" error={trainingState.error} />
+        <PipelineErrorPanel
+          title="Training Error"
+          error={trainingState.error}
+          {...(trainingState.error.error.code === "LOCAL_AI_UNAVAILABLE"
+            ? {
+                hint: "Start the optional controller (docker compose --profile ai-lab) or enable fallback to heuristic.",
+              }
+            : {})}
+        />
       ) : null}
 
       {missionData ? (
@@ -481,7 +570,13 @@ export function MissionRuntimeLab() {
         </>
       ) : null}
 
-      {trainingData ? <TrainingResultsPanel data={trainingData} /> : null}
+      {trainingData && trainingRequestMeta ? (
+        <TrainingResultsPanel
+          data={trainingData}
+          requestedStrategy={trainingRequestMeta.strategy}
+          requestedFallback={trainingRequestMeta.fallbackToHeuristic}
+        />
+      ) : null}
     </div>
   );
 }

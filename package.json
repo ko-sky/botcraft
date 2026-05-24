@@ -12,6 +12,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "docker:smoke": "bash infra/docker-smoke.sh",
+    "docker:smoke:ai-lab": "bash infra/docker-smoke-ai-lab.sh",
     "clean": "turbo clean && rm -rf node_modules"
   },
   "devDependencies": {

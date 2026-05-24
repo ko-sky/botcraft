@@ -166,12 +166,24 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
       break;
     }
 
-    const patchResult = patchStrategy.proposePatch({
-      script: currentScript,
-      metrics: trainingRun.metrics,
-      robot: params.robot,
-      patchSequence: runIndex + 1,
-    });
+    const patchResult = await Promise.resolve(
+      patchStrategy.proposePatch({
+        script: currentScript,
+        metrics: trainingRun.metrics,
+        robot: params.robot,
+        patchSequence: runIndex + 1,
+        session: {
+          sessionId: config.sessionId,
+          sourceText: config.sourceText,
+          intent: params.intent,
+          initialScript: params.initialScript,
+          latestRun: trainingRun,
+          runs,
+          appliedInstructionPatches,
+          maxRuns: config.maxRuns,
+        },
+      }),
+    );
 
     if (patchResult.status === "rejected") {
       stopReason = "patch_rejected";

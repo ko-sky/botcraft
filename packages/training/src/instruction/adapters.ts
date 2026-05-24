@@ -1,6 +1,7 @@
 import type { ModuleScript } from "@modubot/dsl";
 
 import { DRIVE_DISTANCE_DURATION_PATCH_STRATEGY_ID } from "../patching/constants.js";
+import { LOCAL_AI_CONTROLLER_STRATEGY_ID } from "../localAi/constants.js";
 import type { BestRunSelection } from "../schemas/bestRunSelection.js";
 import type { TrainingLoopResult } from "../schemas/loop.js";
 import type { ModuleScriptPatchResult, ScriptPatch } from "../schemas/patch.js";
@@ -28,6 +29,10 @@ import {
 export function resolveInstructionPatchSource(strategyId: string): InstructionPatchSource {
   if (strategyId === DRIVE_DISTANCE_DURATION_PATCH_STRATEGY_ID) {
     return "heuristic_optimizer";
+  }
+
+  if (strategyId === LOCAL_AI_CONTROLLER_STRATEGY_ID) {
+    return "ai_controller";
   }
 
   return "heuristic_optimizer";

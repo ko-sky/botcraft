@@ -22,12 +22,17 @@ pnpm typecheck    # TypeScript strict check, no emit
 ### Docker Compose (local AI lab)
 
 ```bash
-# From repo root (after EPIC-01)
-docker compose -f infra/docker-compose.local.yml up -d
+# Baseline MVP — web + api only (heuristic training works)
+docker compose -f infra/docker-compose.local.yml up --build -d
+pnpm docker:smoke
 
-# Pull Ollama model (first time — EPIC-09)
+# Optional local AI controller (EPIC-08)
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d controller
+pnpm docker:smoke:ai-lab
+
+# Full ai-lab profile (controller + n8n + Postgres + Ollama — EPIC-09)
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d
 docker exec modubot-ollama ollama pull qwen3-coder-next
-# or: docker exec modubot-ollama ollama pull qwen3
 ```
 
 See [devops-architecture.md](./devops-architecture.md) and [infra/docker-compose.local.yml](../infra/docker-compose.local.yml).
@@ -176,12 +181,25 @@ Migration epic between EPIC-07 and EPIC-08. **Did not rewrite EPIC-07.** Added c
 
 ### EPIC-08 — Local AI Controller _(Level B)_
 
+**Status:** DONE — [reports/EPIC-08.md](./reports/EPIC-08.md)
+
+| Stream | Focus                                                                                                                                                    |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A      | Local AI controller boundary — [architecture-local-ai-controller-boundary-epic-08.md](./architecture-local-ai-controller-boundary-epic-08.md) (**DONE**) |
+| B      | Controller service skeleton — [services/controller/README.md](../services/controller/README.md) (**DONE**)                                               |
+| C      | Experience & reward preparation — `packages/training/src/experience/` (**DONE**)                                                                         |
+| D      | Module-aware policy baseline — PyTorch CPU policy in `services/controller/` (**DONE**)                                                                   |
+| E      | API integration: `local_ai` strategy (**DONE**)                                                                                                          |
+| F      | Web AI strategy UI (**DONE**)                                                                                                                            |
+| G      | DevOps / optional AI runtime — Docker `ai-lab` profile + controller (**DONE**)                                                                           |
+| H      | Regression & safety hardening (**DONE**)                                                                                                                 |
+| I      | Final QA, docs & completion report (**DONE**)                                                                                                            |
+
 - Python/PyTorch service (`services/controller/`) — **optional** patch strategy alongside EPIC-07 heuristic
-- **Module-aware** controller API: robot modules, capabilities, constraints in input
-- **Multi-head policy**: first head **Motor Duration**; architecture allows future heads (speed, camera, manipulator, …)
-- Output: `InstructionPatch`, not raw script; PPO via Stable-Baselines3 or TorchRL
-- Optional observations in contract (closed-loop ready; open-loop MVP)
-- API orchestrates patch apply; static validator always gates changes
+- Default: `trainingStrategy: heuristic`. Opt-in: `local_ai` via API + Web
+- Controller proposes bounded patches; API applies → DSL validates → sim proves
+- Docker: default **web + api**; controller in `--profile ai-lab`
+- CI: TypeScript gates only — controller not required
 
 ### EPIC-09 — Ollama Engineering Critic _(Level C — LLM layer)_
 
@@ -236,10 +254,11 @@ Implementation summaries for finished epics:
 - [reports/EPIC-06.md](./reports/EPIC-06.md) — Simulation Runner API & Runtime Web UI (Streams A–G)
 - [reports/EPIC-07.md](./reports/EPIC-07.md) — Training Loop / Script Optimizer (Streams A–G)
 - [reports/EPIC-07.5.md](./reports/EPIC-07.5.md) — Module-Aware Migration Prep (Streams A–H)
+- [reports/EPIC-08.md](./reports/EPIC-08.md) — Local AI Controller (Streams A–I)
 
 ## Related Documents
 
-- [architecture-migration-epic-07.5.md](./architecture-migration-epic-07.5.md) — EPIC-07.5 migration prep
+- [architecture-local-ai-controller-boundary-epic-08.md](./architecture-local-ai-controller-boundary-epic-08.md) — EPIC-08 Stream A boundary
 - [mvp-scope.md](./mvp-scope.md)
 - [architecture.md](./architecture.md)
 - [devops-architecture.md](./devops-architecture.md)

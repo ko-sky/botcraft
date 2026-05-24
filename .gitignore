@@ -12,3 +12,12 @@ coverage
 !infra/env/.env.example
 .DS_Store
 *.log
+
+# Python controller (optional local service — not in CI)
+services/controller/.venv
+services/controller/.local
+services/controller/**/__pycache__
+services/controller/**/*.pyc
+services/controller/.pytest_cache
+services/controller/*.egg-info
+services/controller/dist

@@ -236,13 +236,20 @@ docker compose -f infra/docker-compose.local.yml up -d web api
 # Open http://localhost:3000 (web), http://localhost:4000 (api)
 ```
 
-**Full local AI lab (optional):**
+**Full local AI lab (optional — includes controller + n8n + Ollama):**
 
 ```bash
-docker compose -f infra/docker-compose.local.yml up -d
+# Controller only (local_ai training):
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d controller api web
+pnpm docker:smoke:ai-lab
+
+# Full ai-lab (n8n, Postgres, Ollama, controller):
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d
 docker exec <ollama-container> ollama pull qwen3-coder-next  # or: ollama pull qwen3
-# Open http://localhost:5678 (n8n), http://localhost:11434 (ollama)
+# Open http://localhost:5678 (n8n), http://localhost:11434 (ollama), http://localhost:8081 (controller health)
 ```
+
+Controller policy checkpoints persist in Docker volume `controller_policy_data` (not committed). See [services/controller/README.md](../services/controller/README.md).
 
 ## Related Documents
 

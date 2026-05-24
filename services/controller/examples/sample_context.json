@@ -1,0 +1,187 @@
+{
+  "requestId": "smoke-req-001",
+  "context": {
+    "sessionId": "sess-smoke",
+    "sourceText": "drive 10 meters",
+    "robot": {
+      "robotId": "simple_car_v1",
+      "name": "Simple Two-Wheel Car",
+      "modules": [
+        {
+          "moduleId": "left_motor",
+          "type": "motor",
+          "maxSpeed": 1.0,
+          "maxPower": 1.0
+        },
+        {
+          "moduleId": "right_motor",
+          "type": "motor",
+          "maxSpeed": 1.0,
+          "maxPower": 1.0
+        },
+        {
+          "moduleId": "battery",
+          "type": "battery",
+          "capacityWh": 100
+        }
+      ],
+      "physics": {
+        "massKg": 1.2,
+        "widthMeters": 0.3,
+        "lengthMeters": 0.45,
+        "wheelRadiusMeters": 0.05,
+        "frictionCoefficient": 0.08
+      }
+    },
+    "mission": {
+      "type": "drive_distance",
+      "direction": "forward",
+      "distanceMeters": 10,
+      "toleranceMeters": 0.2
+    },
+    "currentCandidate": {
+      "script": {
+        "scriptId": "compiled_drive_10m_fwd",
+        "robotId": "simple_car_v1",
+        "version": "1.0.0",
+        "commands": [
+          {
+            "moduleId": "left_motor",
+            "op": "ROTATE",
+            "speed": 0.7,
+            "durationMs": 14000
+          },
+          {
+            "moduleId": "right_motor",
+            "op": "ROTATE",
+            "speed": 0.7,
+            "durationMs": 14000
+          }
+        ]
+      },
+      "versionLabel": "1.0.0",
+      "validationState": "validated"
+    },
+    "instructionSession": {
+      "initialCandidate": {
+        "script": {
+          "scriptId": "compiled_drive_10m_fwd",
+          "robotId": "simple_car_v1",
+          "version": "1.0.0",
+          "commands": [
+            {
+              "moduleId": "left_motor",
+              "op": "ROTATE",
+              "speed": 0.7,
+              "durationMs": 14000
+            },
+            {
+              "moduleId": "right_motor",
+              "op": "ROTATE",
+              "speed": 0.7,
+              "durationMs": 14000
+            }
+          ]
+        },
+        "versionLabel": "1.0.0",
+        "validationState": "validated"
+      },
+      "versions": [
+        {
+          "versionId": "run-0",
+          "versionLabel": "1.0.0",
+          "runIndex": 0,
+          "candidate": {
+            "script": {
+              "scriptId": "compiled_drive_10m_fwd",
+              "robotId": "simple_car_v1",
+              "version": "1.0.0",
+              "commands": [
+                {
+                  "moduleId": "left_motor",
+                  "op": "ROTATE",
+                  "speed": 0.7,
+                  "durationMs": 14000
+                },
+                {
+                  "moduleId": "right_motor",
+                  "op": "ROTATE",
+                  "speed": 0.7,
+                  "durationMs": 14000
+                }
+              ]
+            },
+            "versionLabel": "1.0.0",
+            "validationState": "validated"
+          },
+          "simulationOutcome": {
+            "runId": "run-0",
+            "runIndex": 0,
+            "missionStatus": "failed",
+            "actualDistanceMeters": 2.832,
+            "errorMeters": -7.168,
+            "absoluteDistanceErrorMeters": 7.168
+          },
+          "score": {
+            "value": -7.168,
+            "success": false,
+            "absoluteDistanceErrorMeters": 7.168,
+            "signedDistanceErrorMeters": -7.168,
+            "distanceDeviation": "undershoot",
+            "batteryUsedWh": 1,
+            "durationMs": 14000
+          }
+        }
+      ],
+      "bestKnown": null
+    },
+    "appliedPatches": [],
+    "latestRun": {
+      "runId": "run-0",
+      "runIndex": 0,
+      "metrics": {
+        "missionStatus": "failed",
+        "targetDistanceMeters": 10,
+        "toleranceMeters": 0.2,
+        "actualDistanceMeters": 2.832,
+        "errorMeters": -7.168,
+        "absoluteDistanceErrorMeters": 7.168,
+        "distanceDeviation": "undershoot",
+        "durationMs": 14000,
+        "batteryUsedWh": 1,
+        "telemetrySampleCount": 0,
+        "reason": "Undershoot"
+      },
+      "score": {
+        "value": -7.168,
+        "success": false,
+        "absoluteDistanceErrorMeters": 7.168,
+        "signedDistanceErrorMeters": -7.168,
+        "distanceDeviation": "undershoot",
+        "batteryUsedWh": 1,
+        "durationMs": 14000
+      },
+      "telemetrySummary": {
+        "sampleCount": 0,
+        "durationMs": 14000,
+        "finalDistanceMeters": 2.832,
+        "finalVelocityMps": 0,
+        "finalBatteryRemainingWh": 99
+      }
+    },
+    "patchSequence": 0,
+    "activePolicyHead": "motor_duration_v1",
+    "moduleCapabilities": [
+      {
+        "moduleId": "left_motor",
+        "moduleType": "motor",
+        "patchableFields": ["durationMs", "speed"]
+      },
+      {
+        "moduleId": "right_motor",
+        "moduleType": "motor",
+        "patchableFields": ["durationMs", "speed"]
+      }
+    ]
+  }
+}

@@ -13,6 +13,7 @@ Implementation progress reports for the ModuBot AI repository. Each file summari
 | [EPIC-06.md](./EPIC-06.md)                                       | Simulation Runner API & Web UI   | **DONE** (Streams A–G)  |
 | [EPIC-07.md](./EPIC-07.md)                                       | Training Loop / Script Optimizer | **DONE** (Streams A–G)  |
 | [EPIC-07.5.md](./EPIC-07.5.md)                                   | Module-Aware Migration Prep      | **DONE** (Streams A–H)  |
+| [EPIC-08.md](./EPIC-08.md)                                       | Local AI Controller              | **DONE** (Streams A–I)  |
 
 ## Scope of this folder
 
@@ -30,6 +31,7 @@ EPIC-05  →  @modubot/compiler → sim smoke → /compiler/smoke → web panel 
 EPIC-06  →  product API routes → /mission/run → web runtime UI → Docker vertical slice → final QA
 EPIC-07  →  @modubot/training → /training/run → web training UI → docker:smoke → final QA
 EPIC-07.5 → instruction layer → patch strategies → API compat → web copy → regression anchor → EPIC-08 handoff
+EPIC-08  → controller boundary → Python service → policy baseline → API local_ai → web strategy UI → Docker ai-lab → safety → EPIC-09 handoff
 ```
 
 ## Related documents

@@ -10,7 +10,7 @@ The two-motor car is the **first educational case**, not the architectural ceili
 
 **AI proposes instruction patches → backend validates → simulation proves → robot executes only validated instructions.**
 
-Two-layer AI: **Level A heuristic optimizer (EPIC-07 — DONE)** + **trainable controller (EPIC-08 — planned)** + **engineering LLM (EPIC-09 — planned)**. See [ai-architecture.md](./ai-architecture.md).
+Two-layer AI: **Level A heuristic optimizer (EPIC-07 — DONE)** + **trainable controller (EPIC-08 — DONE)** + **engineering LLM (EPIC-09 — planned)**. See [ai-architecture.md](./ai-architecture.md).
 
 ## First Demo Scenario
 
@@ -38,7 +38,7 @@ Two-layer AI: **Level A heuristic optimizer (EPIC-07 — DONE)** + **trainable c
 | **Command input**            | Natural-language-like text: `"Drive 10 meters"` / `"Проедь 10 метров"`                      |
 | **MissionIntent schema**     | Structured intent with type, direction, distance, tolerance                                 |
 | **Per-module instruction**   | `ModuleScript` with `ROTATE` commands per motor (first Instruction Plan format)             |
-| **Instruction patches**      | **EPIC-07 DONE:** duration `ScriptPatch`; EPIC-08: learned / speed patches                  |
+| **Instruction patches**      | **EPIC-07 DONE:** duration heuristic; **EPIC-08 DONE:** optional local_ai controller patches |
 | **Training loop (Level A)**  | **EPIC-07 DONE:** `POST /training/run`, `@modubot/training`, web training UI                |
 | **Static validation**        | Pre-simulation checks on modules, ops, speed, duration                                      |
 | **Simple simulation model**  | 2D top-down, deterministic, flat world, no obstacles; **open-loop**                         |
