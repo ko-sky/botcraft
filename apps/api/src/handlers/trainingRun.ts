@@ -1,5 +1,8 @@
-import { parseAndCompileMission } from "@modubot/compiler";
-import { runDriveDistanceSimulation } from "@modubot/sim";
+import {
+  computeReachPointPlan,
+  isReachPointMissionIntent,
+  type MissionIntent,
+} from "@modubot/domain";
 import {
   buildCheckpointId,
   buildLocalAiActiveSessionEvidence,
@@ -8,6 +11,7 @@ import {
   createDefaultTrainingConfig,
   createLocalAiControllerPatchStrategy,
   defaultInstructionPatchStrategy,
+  resolvePatchStrategyForIntent,
   runTrainingLoop,
   type LocalAiActiveSessionEvidence,
   type LocalAiCompatibility,
@@ -40,7 +44,16 @@ import {
   resolveLocalAiControllerConfig,
 } from "../services/localAiController.js";
 import { resolveMvpRobot } from "../services/mvpRobot.js";
-import { buildMvpWorldForMission, resolveMvpSimulationConfig } from "../services/mvpSimulation.js";
+import { compileProductMission } from "../services/missionTarget.js";
+import { runProductSimulation } from "../services/runProductSimulation.js";
+
+function resolveTrainingTargetDistance(intent: MissionIntent): number {
+  if (isReachPointMissionIntent(intent)) {
+    return computeReachPointPlan(intent).driveDistanceMeters;
+  }
+
+  return intent.distanceMeters;
+}
 
 export type TrainingRunHandlerDeps = {
   createLocalAiControllerClient?: (env: Env) => LocalAiControllerClient;
@@ -89,6 +102,7 @@ async function resolvePatchStrategy(params: {
   env: Env;
   request: ReturnType<typeof parseTrainingRunRequest>;
   requestId: string;
+  intent: MissionIntent;
   safetyGuardEvents?: LocalAiSafetyGuardEvidence[];
 }): Promise<
   | {
@@ -103,7 +117,7 @@ async function resolvePatchStrategy(params: {
   if (params.request.trainingStrategy === "heuristic") {
     return {
       ok: true,
-      patchStrategy: defaultInstructionPatchStrategy,
+      patchStrategy: resolvePatchStrategyForIntent(params.intent),
       localAi: { enabled: false, available: false, reason: "not_implemented" },
       usedLocalAi: false,
     };
@@ -116,7 +130,7 @@ async function resolvePatchStrategy(params: {
     if (params.request.fallbackToHeuristic) {
       return {
         ok: true,
-        patchStrategy: defaultInstructionPatchStrategy,
+        patchStrategy: resolvePatchStrategyForIntent(params.intent),
         localAi: buildLocalAiFallbackSessionEvidence(),
         usedLocalAi: false,
       };
@@ -227,7 +241,11 @@ export async function executeTrainingRun(
   }
 
   const robot = resolveMvpRobot(request.robotId);
-  const compiled = parseAndCompileMission(request.missionText, robot);
+  const compiled = compileProductMission({
+    missionText: request.missionText,
+    robot,
+    ...(request.targetPoint !== undefined ? { targetPoint: request.targetPoint } : {}),
+  });
 
   if (compiled.status === "failed") {
     return buildPipelineError({
@@ -249,9 +267,10 @@ export async function executeTrainingRun(
     sessionId,
     robotId: robot.robotId,
     sourceText: compiled.sourceText,
-    targetDistanceMeters: compiled.intent.distanceMeters,
+    targetDistanceMeters: resolveTrainingTargetDistance(compiled.intent),
     toleranceMeters: compiled.intent.toleranceMeters,
     maxRuns,
+    stopOnSuccess: request.stopOnSuccess,
   });
 
   const safetyGuardEvents: LocalAiSafetyGuardEvidence[] = [];
@@ -259,6 +278,7 @@ export async function executeTrainingRun(
     env,
     request,
     requestId,
+    intent: compiled.intent,
     safetyGuardEvents,
   });
 
@@ -278,11 +298,9 @@ export async function executeTrainingRun(
     config: trainingConfig,
     patchStrategy: strategyResolution.patchStrategy,
     runSimulation: (script) => {
-      const output = runDriveDistanceSimulation({
+      const output = runProductSimulation({
         robot,
-        mission: compiled.intent,
-        world: buildMvpWorldForMission(compiled.intent),
-        config: resolveMvpSimulationConfig(),
+        intent: compiled.intent,
         script,
       });
 

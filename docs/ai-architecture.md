@@ -356,22 +356,22 @@ Report: [reports/EPIC-09.md](./reports/EPIC-09.md).
 
 ## Roadmap Mapping
 
-| Epic      | Focus                                 | AI involvement                                                                                    |
-| --------- | ------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| EPIC-03   | Simulation Core                       | None — deterministic sim                                                                          |
-| EPIC-04   | Module Command DSL                    | None — per-module instructions                                                                    |
-| EPIC-05   | Mission Parser / Initial Compiler     | Rule-based first; LLM post-MVP                                                                    |
-| EPIC-06   | Simulation Runner API                 | None — run script, return telemetry                                                               |
-| EPIC-07   | Training Loop / Script Optimizer      | **DONE** — Level A duration patches, `/training/run`, best run                                    |
-| EPIC-07.5 | Module-aware migration prep           | **DONE** — terminology, strategies, regression contract                                           |
-| EPIC-08   | Local AI Controller                   | **DONE** — optional `local_ai` strategy; Motor Duration Head                                      |
-| EPIC-09   | Self-Learning Controller Loop         | **DONE** — policy checkpoint, learning evidence, multi-session                                    |
-| EPIC-10   | 2D Mission Lab — Run vs Train         | **DONE** — Run (inference, no learning) / Train (learning); AI-only UX; 2D map + Attempt Explorer |
-| EPIC-11   | Goal Sensor / Camera Observation      | Observation evidence from 2D target/path — radius, timing, confidence                             |
-| EPIC-12   | Attempt History & Instruction Runtime | Persistence of versions, provenance, best_known                                                   |
-| EPIC-13   | Observation Hooks                     | Schema/API/UI placeholder — no real sensors                                                       |
-| EPIC-14   | MVP Demo Polish                       | Packaging, demo GIF, completion report                                                            |
-| Post-MVP  | Ollama Engineering Critic / n8n       | Level C — LLM reasoning layer                                                                     |
+| Epic      | Focus                                 | AI involvement                                                                                                                         |
+| --------- | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| EPIC-03   | Simulation Core                       | None — deterministic sim                                                                                                               |
+| EPIC-04   | Module Command DSL                    | None — per-module instructions                                                                                                         |
+| EPIC-05   | Mission Parser / Initial Compiler     | Rule-based first; LLM post-MVP                                                                                                         |
+| EPIC-06   | Simulation Runner API                 | None — run script, return telemetry                                                                                                    |
+| EPIC-07   | Training Loop / Script Optimizer      | **DONE** — Level A duration patches, `/training/run`, best run                                                                         |
+| EPIC-07.5 | Module-aware migration prep           | **DONE** — terminology, strategies, regression contract                                                                                |
+| EPIC-08   | Local AI Controller                   | **DONE** — optional `local_ai` strategy; Motor Duration Head                                                                           |
+| EPIC-09   | Self-Learning Controller Loop         | **DONE** — policy checkpoint, learning evidence, multi-session                                                                         |
+| EPIC-10   | 2D Mission Lab — Run vs Train         | **DONE** — Run (inference, no learning) / Train (live learning session); AI-only UX; 2D map + Attempt Explorer + policy update batches |
+| EPIC-11   | Goal Sensor / Camera Observation      | Observation evidence from 2D target/path — radius, timing, confidence                                                                  |
+| EPIC-12   | Attempt History & Instruction Runtime | Persistence of versions, provenance, best_known                                                                                        |
+| EPIC-13   | Observation Hooks                     | Schema/API/UI placeholder — no real sensors                                                                                            |
+| EPIC-14   | MVP Demo Polish                       | Packaging, demo GIF, completion report                                                                                                 |
+| Post-MVP  | Ollama Engineering Critic / n8n       | Level C — LLM reasoning layer                                                                                                          |
 
 Neural trainability appears **after** simulation core — not instead of it.
 
@@ -392,7 +392,7 @@ See [development-plan.md](./development-plan.md).
               (post-MVP)     (patches + versions)
 ```
 
-The API remains **source of truth** for validation, simulation, and scoring. The controller service proposes patches; the API validates, applies, and versions them. **Product UI (EPIC-10)** uses AI-only Run/Train; heuristic remains available internally for safety/recovery and legacy regression routes.
+The API remains **source of truth** for validation, simulation, and scoring. The controller service proposes patches; the API validates, applies, and versions them. **Product UI (EPIC-10)** uses AI-only Run/Train; Train is now a live session surfaced through API polling, while heuristic remains available internally for safety/recovery and legacy regression routes.
 
 ---
 

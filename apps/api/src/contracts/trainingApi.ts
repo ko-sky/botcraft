@@ -1,4 +1,9 @@
-import { driveDistanceMissionIntentSchema, type DriveDistanceMissionIntent } from "@modubot/domain";
+import {
+  computeReachPointPlan,
+  isReachPointMissionIntent,
+  missionIntentSchema,
+  targetPointSchema,
+} from "@modubot/domain";
 import { moduleScriptSchema, type ModuleScript } from "@modubot/dsl";
 import {
   bestRunSelectionSchema,
@@ -35,7 +40,7 @@ import {
 
 /** Allowed bounds for client-provided `maxRuns`. */
 export const TRAINING_MAX_RUNS_MIN = 2;
-export const TRAINING_MAX_RUNS_MAX = 10;
+export const TRAINING_MAX_RUNS_MAX = 300;
 export const TRAINING_MAX_RUNS_DEFAULT = 5;
 
 export const TRAINING_API_ROUTES = {
@@ -51,6 +56,8 @@ export const trainingRunRequestSchema = z.object({
   missionText: z.string().min(1),
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID).optional(),
   maxRuns: z.number().int().min(TRAINING_MAX_RUNS_MIN).max(TRAINING_MAX_RUNS_MAX).optional(),
+  targetPoint: targetPointSchema.pick({ x: true, y: true }).optional(),
+  stopOnSuccess: z.boolean().optional().default(true),
   /** Patch strategy — defaults to EPIC-07 heuristic. */
   trainingStrategy: z.enum(TRAINING_STRATEGY_IDS).optional().default("heuristic"),
   /** When local_ai is unavailable, fall back to heuristic instead of failing. */
@@ -110,7 +117,7 @@ export const trainingRunResponseDataSchema = z.object({
   sessionId: z.string().min(1),
   sourceText: z.string().min(1),
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID),
-  intent: driveDistanceMissionIntentSchema,
+  intent: missionIntentSchema,
   initialScript: moduleScriptSchema,
   initialRun: trainingRunSchema,
   runs: z.array(trainingRunSchema).min(1),
@@ -199,7 +206,7 @@ export function buildTrainingImprovementSummary(params: {
 export function buildTrainingRunResponseData(params: {
   sessionId: string;
   sourceText: string;
-  intent: DriveDistanceMissionIntent;
+  intent: z.infer<typeof missionIntentSchema>;
   initialScript: ModuleScript;
   loopResult: TrainingLoopResult;
   prettyScript: string;
@@ -235,7 +242,9 @@ export function buildTrainingRunResponseData(params: {
       bestRun,
       minImprovementMeters: params.loopResult.session.config.minImprovementMeters,
     }),
-    targetDistanceMeters: params.intent.distanceMeters,
+    targetDistanceMeters: isReachPointMissionIntent(params.intent)
+      ? computeReachPointPlan(params.intent).driveDistanceMeters
+      : params.intent.distanceMeters,
     initialActualDistanceMeters: initialRun.metrics.actualDistanceMeters,
     bestActualDistanceMeters: bestRecord.metrics.actualDistanceMeters,
     bestErrorMeters: bestRecord.metrics.errorMeters,

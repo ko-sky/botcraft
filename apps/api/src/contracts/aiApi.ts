@@ -1,4 +1,4 @@
-import { driveDistanceMissionIntentSchema, targetPointSchema } from "@modubot/domain";
+import { missionIntentSchema, targetPointSchema } from "@modubot/domain";
 import { moduleScriptSchema } from "@modubot/dsl";
 import { instructionPatchSchema, trainingRunSchema, type TrainingRun } from "@modubot/training";
 import { z } from "zod";
@@ -31,6 +31,22 @@ export const AI_API_ROUTES = {
     method: "POST" as const,
     path: "/ai/train",
   },
+  aiTrainStart: {
+    method: "POST" as const,
+    path: "/ai/train/start",
+  },
+  aiTrainSession: {
+    method: "GET" as const,
+    path: "/ai/train/sessions/:sessionId",
+  },
+  aiTrainSessionStop: {
+    method: "POST" as const,
+    path: "/ai/train/sessions/:sessionId/stop",
+  },
+  aiLearningReset: {
+    method: "POST" as const,
+    path: "/ai/learning/reset",
+  },
 } as const;
 
 export const aiRunRequestSchema = z.object({
@@ -46,8 +62,9 @@ export type AiRunRequest = z.infer<typeof aiRunRequestSchema>;
 export const aiTrainRequestSchema = z.object({
   missionText: z.string().min(1),
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID).optional(),
-  maxRuns: z.number().int().min(2).max(10).optional(),
+  maxRuns: z.number().int().min(2).max(300).optional(),
   targetPoint: aiTargetPointSchema.optional(),
+  stopOnSuccess: z.boolean().optional().default(true),
 });
 
 export type AiTrainRequest = z.infer<typeof aiTrainRequestSchema>;
@@ -79,7 +96,7 @@ export const aiRunResponseDataSchema = z.object({
   mode: z.literal("inference"),
   sourceText: z.string().min(1),
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID),
-  intent: driveDistanceMissionIntentSchema,
+  intent: missionIntentSchema,
   compile: z.object({
     initialScript: moduleScriptSchema,
     prettyScript: z.string().min(1),
@@ -128,7 +145,7 @@ export function resolveAiTrainMaxRuns(maxRuns: number | undefined): number {
 
 export function buildAiRunResponseData(params: {
   sourceText: string;
-  intent: z.infer<typeof driveDistanceMissionIntentSchema>;
+  intent: z.infer<typeof missionIntentSchema>;
   initialScript: z.infer<typeof moduleScriptSchema>;
   executionScript: z.infer<typeof moduleScriptSchema>;
   prettyScript: string;
@@ -195,6 +212,32 @@ export function wrapAiTrainSuccess(
   data: AiTrainResponseData,
   requestId: string,
 ): AiTrainSuccessResponse {
+  return buildProductSuccess(requestId, data);
+}
+
+export const aiLearningResetResponseDataSchema = z.object({
+  message: z.string().min(1),
+  policyBefore: aiPolicyMetadataSchema,
+  policyAfter: aiPolicyMetadataSchema,
+  checkpointArchived: z.boolean(),
+  archivePath: z.string().min(1).optional(),
+  experienceLogEntryCount: z.number().int().nonnegative(),
+});
+
+export type AiLearningResetResponseData = z.infer<typeof aiLearningResetResponseDataSchema>;
+
+export type AiLearningResetSuccessResponse = ProductSuccessResponse<AiLearningResetResponseData>;
+
+export function buildAiLearningResetResponseData(
+  params: AiLearningResetResponseData,
+): AiLearningResetResponseData {
+  return aiLearningResetResponseDataSchema.parse(params);
+}
+
+export function wrapAiLearningResetSuccess(
+  data: AiLearningResetResponseData,
+  requestId: string,
+): AiLearningResetSuccessResponse {
   return buildProductSuccess(requestId, data);
 }
 

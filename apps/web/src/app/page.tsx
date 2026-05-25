@@ -37,6 +37,8 @@ export default function HomePage() {
               <p className="panel__label">Product API</p>
               <p className="panel__body mono-inline">POST /ai/run</p>
               <p className="panel__body mono-inline">POST /ai/train</p>
+              <p className="panel__body mono-inline">POST /ai/train/start</p>
+              <p className="panel__body mono-inline">GET /ai/train/sessions/:sessionId</p>
             </div>
             <div>
               <p className="panel__label">AI product mode</p>

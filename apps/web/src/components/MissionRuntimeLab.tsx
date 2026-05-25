@@ -3,20 +3,23 @@
 import { useEffect, useMemo, useState } from "react";
 
 import {
-  fetchAiRun,
-  fetchAiTrain,
+  AiLearningResetRequestError,
   AiRunRequestError,
   AiTrainRequestError,
+  fetchAiLearningReset,
+  fetchAiRun,
+  fetchAiTrain,
   type AiPolicyMetadata,
   type AiRunSuccessData,
   type AiTrainSuccessData,
 } from "../lib/ai-api";
 import { buildAttemptPathsFromRuns } from "../lib/attempt-paths";
-import { formatMeters } from "../lib/formatters";
 import { formatToleranceMeters } from "../lib/domain-baseline";
+import { formatMeters } from "../lib/formatters";
 import {
-  deriveMissionTextFromTarget,
+  derivePlannedMissionCopy,
   distanceToTargetMeters,
+  formatStartPoseLabel,
   formatTargetCoordinates,
   MISSION_MAP_SUCCESS_RADIUS_M,
   type MapTargetPoint,
@@ -78,7 +81,7 @@ function PipelineErrorPanel({
         <ul className="runtime-issue-list">
           {error.error.issues.map((issue) => (
             <li key={`${issue.code}-${issue.path ?? issue.message}`}>
-              <span className="mono-inline">{issue.code}</span> — {issue.message}
+              <span className="mono-inline">{issue.code}</span> - {issue.message}
               {issue.path ? ` (${issue.path})` : ""}
             </li>
           ))}
@@ -149,8 +152,15 @@ export function MissionRuntimeLab() {
   const [lastPolicy, setLastPolicy] = useState<AiPolicyMetadata | null>(null);
   const [selectedRunAttemptId, setSelectedRunAttemptId] = useState<string | null>(null);
   const [selectedTrainAttemptId, setSelectedTrainAttemptId] = useState<string | null>(null);
+  const [resetState, setResetState] = useState<
+    | { kind: "idle" }
+    | { kind: "loading" }
+    | { kind: "success"; message: string }
+    | { kind: "error"; error: ProductErrorResponse }
+  >({ kind: "idle" });
 
-  const isBusy = runState.kind === "loading" || trainState.kind === "loading";
+  const isBusy =
+    runState.kind === "loading" || trainState.kind === "loading" || resetState.kind === "loading";
   const hasTarget = target !== null;
 
   const runData = runState.kind === "success" ? runState.data : undefined;
@@ -184,7 +194,7 @@ export function MissionRuntimeLab() {
     activeView === "run" ? selectedRunAttemptId : selectedTrainAttemptId;
 
   const resolveRequestBody = (selectedTarget: MapTargetPoint) => ({
-    missionText: deriveMissionTextFromTarget(selectedTarget),
+    missionText: derivePlannedMissionCopy(selectedTarget),
     targetPoint: selectedTarget,
   });
 
@@ -240,6 +250,37 @@ export function MissionRuntimeLab() {
     }
   };
 
+  const handleResetLearning = async (): Promise<void> => {
+    const confirmed = window.confirm(
+      "Reset AI learning to baseline? The current policy checkpoint will be archived and training results on this page will be cleared.",
+    );
+
+    if (!confirmed) {
+      return;
+    }
+
+    setResetState({ kind: "loading" });
+
+    try {
+      const data = await fetchAiLearningReset();
+
+      setLastPolicy(data.policyAfter);
+      setRunState({ kind: "idle" });
+      setTrainState({ kind: "idle" });
+      setSelectedRunAttemptId(null);
+      setSelectedTrainAttemptId(null);
+      setActiveView("run");
+      setResetState({ kind: "success", message: data.message });
+    } catch (error) {
+      if (error instanceof AiLearningResetRequestError) {
+        setResetState({ kind: "error", error: error.response });
+        return;
+      }
+
+      setResetState({ kind: "error", error: buildNetworkError(error) });
+    }
+  };
+
   const handleSelectAttempt = (runId: string): void => {
     if (activeView === "run") {
       setSelectedRunAttemptId(runId);
@@ -251,9 +292,9 @@ export function MissionRuntimeLab() {
 
   const controllerHint =
     runState.kind === "error" && runState.error.error.code === "AI_CONTROLLER_UNAVAILABLE"
-      ? "Start the optional controller (docker compose --profile ai-lab) and ensure the API can reach it."
+      ? "Start the optional controller (docker compose --profile controller) and ensure the API can reach it."
       : trainState.kind === "error" && trainState.error.error.code === "AI_CONTROLLER_UNAVAILABLE"
-        ? "Train requires the local AI controller. Start the ai-lab profile."
+        ? "Train requires the local AI controller. Start the controller profile."
         : null;
 
   const controllerStatus = resolveProductControllerStatus({
@@ -272,7 +313,7 @@ export function MissionRuntimeLab() {
         <p className="panel__body panel__body--muted">
           Click the field to set a target. <strong>Run</strong> applies the latest AI policy
           (inference only). <strong>Train</strong> runs the AI learning loop and may update the
-          policy. No strategy selection — internal safety recovery may apply when needed.
+          policy. No strategy selection - internal safety recovery may apply when needed.
         </p>
 
         <AiProductStatusPanel
@@ -284,7 +325,7 @@ export function MissionRuntimeLab() {
         <dl className="baseline-summary baseline-summary--compact">
           <div className="baseline-summary__row">
             <dt>Start pose</dt>
-            <dd>(0, 0) m · heading 0°</dd>
+            <dd>{formatStartPoseLabel()}</dd>
           </div>
           <div className="baseline-summary__row">
             <dt>Target</dt>
@@ -301,8 +342,8 @@ export function MissionRuntimeLab() {
                 <dd>{formatToleranceMeters(MISSION_MAP_SUCCESS_RADIUS_M)}</dd>
               </div>
               <div className="baseline-summary__row">
-                <dt>Derived mission</dt>
-                <dd className="mono-inline">{deriveMissionTextFromTarget(target)}</dd>
+                <dt>Planned mission</dt>
+                <dd className="mono-inline">{derivePlannedMissionCopy(target)}</dd>
               </div>
             </>
           ) : null}
@@ -315,7 +356,7 @@ export function MissionRuntimeLab() {
             onClick={() => void handleRun()}
             disabled={isBusy || !hasTarget}
           >
-            {runState.kind === "loading" ? "Running…" : "Run"}
+            {runState.kind === "loading" ? "Running..." : "Run"}
           </button>
           <button
             type="button"
@@ -323,7 +364,7 @@ export function MissionRuntimeLab() {
             onClick={() => void handleTrain()}
             disabled={isBusy || !hasTarget}
           >
-            {trainState.kind === "loading" ? "Training…" : "Train"}
+            {trainState.kind === "loading" ? "Training..." : "Train"}
           </button>
           <button
             type="button"
@@ -333,7 +374,26 @@ export function MissionRuntimeLab() {
           >
             Clear target
           </button>
+          <button
+            type="button"
+            className="runtime-button runtime-button--ghost runtime-button--danger"
+            onClick={() => void handleResetLearning()}
+            disabled={isBusy}
+          >
+            {resetState.kind === "loading" ? "Resetting..." : "Reset learning"}
+          </button>
         </div>
+
+        {resetState.kind === "success" ? (
+          <p className="runtime-status runtime-status--success" aria-live="polite">
+            {resetState.message}
+          </p>
+        ) : null}
+        {resetState.kind === "error" ? (
+          <p className="runtime-status runtime-status--error" aria-live="polite">
+            {resetState.error.error.message}
+          </p>
+        ) : null}
 
         <label className="runtime-field">
           <span className="runtime-field__label">Train max attempts</span>
@@ -368,13 +428,13 @@ export function MissionRuntimeLab() {
 
         {runState.kind === "loading" ? (
           <p className="runtime-status runtime-status--loading" aria-live="polite">
-            AI inference for target {formatTargetCoordinates(runState.target)}…
+            AI inference for target {formatTargetCoordinates(runState.target)}...
           </p>
         ) : null}
         {trainState.kind === "loading" ? (
           <p className="runtime-status runtime-status--loading" aria-live="polite">
             AI training for target {formatTargetCoordinates(trainState.target)} (up to {maxRuns}{" "}
-            attempts)…
+            attempts)...
           </p>
         ) : null}
       </section>
@@ -384,7 +444,9 @@ export function MissionRuntimeLab() {
         <div className="runtime-viewport-tabs">
           <button
             type="button"
-            className={`runtime-viewport-tab ${activeView === "run" ? "runtime-viewport-tab--active" : ""}`}
+            className={`runtime-viewport-tab ${
+              activeView === "run" ? "runtime-viewport-tab--active" : ""
+            }`}
             onClick={() => setActiveView("run")}
             disabled={runData === undefined}
           >
@@ -392,7 +454,9 @@ export function MissionRuntimeLab() {
           </button>
           <button
             type="button"
-            className={`runtime-viewport-tab ${activeView === "train" ? "runtime-viewport-tab--active" : ""}`}
+            className={`runtime-viewport-tab ${
+              activeView === "train" ? "runtime-viewport-tab--active" : ""
+            }`}
             onClick={() => setActiveView("train")}
             disabled={trainData === undefined}
           >

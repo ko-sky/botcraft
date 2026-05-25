@@ -103,7 +103,9 @@ export async function executeAiTrain(
     {
       missionText,
       ...(request.robotId !== undefined ? { robotId: request.robotId } : {}),
+      ...(request.targetPoint !== undefined ? { targetPoint: request.targetPoint } : {}),
       maxRuns: resolveAiTrainMaxRuns(request.maxRuns),
+      stopOnSuccess: request.stopOnSuccess,
       trainingStrategy: "local_ai",
       fallbackToHeuristic: true,
     },

@@ -260,6 +260,19 @@ textarea {
   border-style: dashed;
 }
 
+.runtime-button--danger {
+  color: #b91c1c;
+  border-color: #fecaca;
+}
+
+.runtime-status--success {
+  color: #15803d;
+}
+
+.runtime-status--error {
+  color: #b91c1c;
+}
+
 .runtime-advanced {
   margin-top: 0.75rem;
   padding: 0.75rem;
@@ -371,6 +384,16 @@ textarea {
   opacity: 0.85;
 }
 
+.mission-map__path--best {
+  stroke: var(--warning);
+  stroke-width: 0.24;
+}
+
+.mission-map__path--current {
+  stroke: var(--success);
+  stroke-width: 0.22;
+}
+
 .mission-map__path-end {
   fill: #ffffff;
   stroke: #64748b;
@@ -381,6 +404,23 @@ textarea {
   fill: var(--accent-soft);
   stroke: #1d4ed8;
   stroke-width: 0.14;
+}
+
+.mission-map__path-end--current {
+  fill: var(--success-soft);
+  stroke: var(--success);
+}
+
+.mission-map__heatpoint {
+  fill: rgba(37, 99, 235, 0.18);
+  stroke: rgba(37, 99, 235, 0.35);
+  stroke-width: 0.08;
+  cursor: pointer;
+}
+
+.mission-map__heatpoint--best {
+  fill: var(--warning-soft);
+  stroke: var(--warning);
 }
 
 .mission-map__path-best circle {
@@ -418,6 +458,11 @@ textarea {
   padding: 0;
   display: flex;
   flex-direction: column;
+  gap: 0.35rem;
+}
+
+.attempt-section {
+  display: grid;
   gap: 0.35rem;
 }
 
@@ -481,6 +526,63 @@ textarea {
 .runtime-input--compact {
   max-width: 8rem;
   resize: none;
+}
+
+.training-control-block {
+  display: grid;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: #fafbfc;
+}
+
+.training-option-group,
+.mission-map-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.panel--training-progress {
+  grid-column: 1 / -1;
+}
+
+.training-chart-grid {
+  display: grid;
+  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.training-chart {
+  padding: 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: #fafbfc;
+}
+
+.training-chart__svg {
+  width: 100%;
+  height: 4rem;
+}
+
+.training-chart__svg polyline {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.policy-update-list {
+  margin: 0.75rem 0 0;
+  padding-left: 1.125rem;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.policy-update-list li + li {
+  margin-top: 0.35rem;
 }
 
 .runtime-viewport-tabs {

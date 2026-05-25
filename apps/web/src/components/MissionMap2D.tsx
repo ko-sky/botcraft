@@ -18,6 +18,7 @@ type MissionMap2DProps = {
   onSelectTarget: (target: MapTargetPoint) => void;
   disabled?: boolean;
   attemptPaths?: readonly AttemptPathView[];
+  heatmap?: boolean;
   selectedAttemptId?: string | null;
   onSelectAttempt?: (runId: string) => void;
 };
@@ -41,7 +42,11 @@ function AttemptPathLayer({
 
   const pathClass = selected
     ? "mission-map__path mission-map__path--selected"
-    : "mission-map__path mission-map__path--alternate";
+    : path.isBest
+      ? "mission-map__path mission-map__path--best"
+      : path.isCurrent
+        ? "mission-map__path mission-map__path--current"
+        : "mission-map__path mission-map__path--alternate";
 
   return (
     <g className="mission-map__path-group" onPointerDown={handlePointerDown}>
@@ -61,10 +66,12 @@ function AttemptPathLayer({
         pointerEvents="none"
       />
       <circle
-        className={`mission-map__path-end ${selected ? "mission-map__path-end--selected" : ""}`}
+        className={`mission-map__path-end ${selected ? "mission-map__path-end--selected" : ""} ${
+          path.isCurrent ? "mission-map__path-end--current" : ""
+        }`}
         cx={endSvg.x}
         cy={endSvg.y}
-        r={selected ? 0.55 : 0.4}
+        r={selected || path.isCurrent ? 0.55 : 0.4}
         pointerEvents="none"
       />
       {path.isBest ? (
@@ -83,11 +90,37 @@ function AttemptPathLayer({
   );
 }
 
+function AttemptHeatmapLayer({
+  path,
+  onSelectAttempt,
+}: {
+  path: AttemptPathView;
+  onSelectAttempt?: (runId: string) => void;
+}) {
+  const endSvg = worldToSvg(path.end.x, path.end.y);
+
+  const handlePointerDown = (event: PointerEvent<SVGCircleElement>): void => {
+    event.stopPropagation();
+    onSelectAttempt?.(path.runId);
+  };
+
+  return (
+    <circle
+      className={`mission-map__heatpoint ${path.isBest ? "mission-map__heatpoint--best" : ""}`}
+      cx={endSvg.x}
+      cy={endSvg.y}
+      r={path.isBest ? 0.42 : 0.28}
+      onPointerDown={handlePointerDown}
+    />
+  );
+}
+
 export function MissionMap2D({
   target,
   onSelectTarget,
   disabled = false,
   attemptPaths = [],
+  heatmap = false,
   selectedAttemptId = null,
   onSelectAttempt,
 }: MissionMap2DProps) {
@@ -151,15 +184,31 @@ export function MissionMap2D({
             r={MISSION_MAP_SUCCESS_RADIUS_M}
           />
         ) : null}
-        {sortedPaths.map((path) => (
-          <AttemptPathLayer
-            key={path.runId}
-            path={path}
-            selected={path.runId === selectedAttemptId}
-            {...(onSelectAttempt ? { onSelectAttempt } : {})}
-          />
-        ))}
+        {heatmap
+          ? sortedPaths.map((path) => (
+              <AttemptHeatmapLayer
+                key={path.runId}
+                path={path}
+                {...(onSelectAttempt ? { onSelectAttempt } : {})}
+              />
+            ))
+          : sortedPaths.map((path) => (
+              <AttemptPathLayer
+                key={path.runId}
+                path={path}
+                selected={path.runId === selectedAttemptId}
+                {...(onSelectAttempt ? { onSelectAttempt } : {})}
+              />
+            ))}
         <g className="mission-map__start" transform={`translate(${startSvg.x} ${startSvg.y})`}>
+          <line
+            className="mission-map__heading"
+            x1={0}
+            y1={0}
+            x2={1.8}
+            y2={0}
+            pointerEvents="none"
+          />
           <polygon points="0,-1.2 0.9,0.9 -0.9,0.9" />
           <circle r={0.35} className="mission-map__start-dot" />
         </g>

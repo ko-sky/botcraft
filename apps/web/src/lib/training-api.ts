@@ -10,6 +10,11 @@ export type TrainingPatchStrategyId = "heuristic" | "local_ai";
 export type TrainingRunRecord = {
   runId: string;
   runIndex: number;
+  batchNumber?: number;
+  policyVersionUsed?: number;
+  patchedPhase?: string;
+  patchReason?: string;
+  safetyRecoveryUsed?: boolean;
   scriptVersion: string;
   script: ModuleScriptSummary;
   status: "pending" | "completed" | "error";
@@ -23,6 +28,19 @@ export type TrainingRunRecord = {
     distanceDeviation: "undershoot" | "overshoot" | "on_target";
     durationMs: number;
     batteryUsedWh: number;
+    telemetrySampleCount?: number;
+    reason?: string | null;
+    distanceToTargetMeters?: number;
+    finalPosition?: { x: number; y: number };
+    reachPoint?: {
+      plannedDriveDistanceMeters: number;
+      travelledDistanceMeters: number;
+      alongTrackProgressMeters: number;
+      crossTrackErrorMeters: number;
+      headingErrorRad: number;
+      finalDistanceToTargetMeters: number;
+      targetReached: boolean;
+    };
   };
   score: {
     value: number;
@@ -149,7 +167,8 @@ export type TrainingRunSuccessData = {
       | "heuristic_optimizer"
       | "manual_correction"
       | "ai_controller"
-      | "physical_bracket_recovery";
+      | "physical_bracket_recovery"
+      | "phase_recovery";
   };
   instructionView: {
     initialCandidate: {
@@ -181,6 +200,13 @@ export type TrainingRunSuccessData = {
       nextValue: number;
       scaleFactor?: number;
     }>;
+    phaseEvidence?: {
+      patchedPhase: "differential_turn" | "drive_forward";
+      frozenPhase?: "differential_turn" | "drive_forward";
+      headingGate: "accepted" | "rejected";
+      headingErrorDeg: number;
+      scaleFactor?: number;
+    };
   }>;
   lastInstructionPatch: TrainingRunSuccessData["appliedInstructionPatches"][number] | null;
   localAi: LocalAiCompatibility;

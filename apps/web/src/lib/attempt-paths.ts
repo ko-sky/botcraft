@@ -12,13 +12,29 @@ export type AttemptPathView = {
   start: AttemptPathPoint;
   end: AttemptPathPoint;
   isBest: boolean;
+  isCurrent: boolean;
   missionStatus: "success" | "failed";
 };
 
-/** Straight-drive MVP: end position lies on +X from origin (sim axis). */
-export function resolveAttemptEndPoint(actualDistanceMeters: number): AttemptPathPoint {
+export type AttemptPathDisplayOptions = {
+  selectedAttemptId: string | null;
+  currentAttemptId: string | null;
+  showBest: boolean;
+  showCurrent: boolean;
+  showRecent: boolean;
+  showAll: boolean;
+  recentLimit?: number;
+};
+
+/** Resolve attempt end position — prefer simulated final pose for reach-point missions. */
+export function resolveAttemptEndPoint(run: TrainingRunRecord): AttemptPathPoint {
+  const finalPosition = run.metrics.finalPosition;
+  if (finalPosition !== undefined) {
+    return { x: finalPosition.x, y: finalPosition.y };
+  }
+
   return {
-    x: MISSION_MAP_START.x + actualDistanceMeters,
+    x: MISSION_MAP_START.x + run.metrics.actualDistanceMeters,
     y: MISSION_MAP_START.y,
   };
 }
@@ -26,13 +42,15 @@ export function resolveAttemptEndPoint(actualDistanceMeters: number): AttemptPat
 export function buildAttemptPathFromRun(
   run: TrainingRunRecord,
   bestRunId: string | null,
+  currentRunId: string | null = null,
 ): AttemptPathView {
   return {
     runId: run.runId,
     runIndex: run.runIndex,
     start: { ...MISSION_MAP_START },
-    end: resolveAttemptEndPoint(run.metrics.actualDistanceMeters),
+    end: resolveAttemptEndPoint(run),
     isBest: bestRunId === run.runId,
+    isCurrent: currentRunId === run.runId,
     missionStatus: run.missionStatus,
   };
 }
@@ -40,8 +58,37 @@ export function buildAttemptPathFromRun(
 export function buildAttemptPathsFromRuns(
   runs: readonly TrainingRunRecord[],
   bestRunId: string | null,
+  currentRunId: string | null = runs.at(-1)?.runId ?? null,
 ): AttemptPathView[] {
-  return runs.map((run) => buildAttemptPathFromRun(run, bestRunId));
+  return runs.map((run) => buildAttemptPathFromRun(run, bestRunId, currentRunId));
+}
+
+export function filterAttemptPathsForDisplay(
+  paths: readonly AttemptPathView[],
+  options: AttemptPathDisplayOptions,
+): AttemptPathView[] {
+  if (options.showAll) {
+    return [...paths];
+  }
+
+  const recentLimit = options.recentLimit ?? 20;
+  const recentStartIndex = Math.max(0, paths.length - recentLimit);
+
+  return paths.filter((path, index) => {
+    if (path.runId === options.selectedAttemptId) {
+      return true;
+    }
+
+    if (options.showBest && path.isBest) {
+      return true;
+    }
+
+    if (options.showCurrent && path.runId === options.currentAttemptId) {
+      return true;
+    }
+
+    return options.showRecent && index >= recentStartIndex;
+  });
 }
 
 export function resolveDefaultSelectedAttemptId(

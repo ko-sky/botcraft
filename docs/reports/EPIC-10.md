@@ -479,6 +479,56 @@ See **Stream I** and **Definition of Done** sections below.
 
 ---
 
+## EPIC-10.2 — Phase-Locked 2D Training Recovery
+
+**Status:** DONE
+
+### Goal
+
+Prevent 2D target training from corrupting a valid turn phase when the heading is already good and only the straight drive phase needs calibration.
+
+### Delivered artifacts
+
+| Path                                                                            | Change                                                                           |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| `packages/training/src/patching/strategy/reachPointPhasePatchStrategy.ts`       | Phase-locked recovery: heading gate, drive-only scaling, phase-local bracket     |
+| `packages/training/src/localAi/strategy/localAiControllerPatchStrategy.ts`      | Rejects full-script AI proposals for `reach_point_2d`; uses phase recovery       |
+| `packages/training/src/loop/runTrainingLoop.ts`                                 | 2D train can continue after a worsened failed attempt while safe recovery exists |
+| `packages/training/src/schemas/instructionPatchView.ts`                         | `phaseEvidence`: patched phase, frozen phase, heading gate, scale                |
+| `apps/web/src/components/AttemptDetailsPanel.tsx`                               | Shows patched phase, frozen phase, heading gate, and drive scale                 |
+| `packages/training/src/loop/runTrainingLoop.reachPoint.test.ts`                 | Observed-style off-axis regression reaches target within max attempts            |
+| `packages/training/src/localAi/strategy/localAiControllerPatchStrategy.test.ts` | AI full-script patch is corrected to phase recovery for 2D                       |
+
+### Phase-locking strategy
+
+- Heading threshold: `REACH_POINT_HEADING_ERROR_THRESHOLD_RAD = 3°`.
+- If heading gate is rejected: patch `differential_turn`; freeze drive.
+- If heading gate is accepted: freeze `differential_turn`; patch `drive_forward`.
+- Drive scale: `plannedDriveDistance / max(alongTrackProgress, 0.05)`, clamped by existing safe duration scale bounds.
+- Bracket recovery is phase-local: only acceptable-heading attempts with compatible turn duration are used for drive interpolation.
+- Local AI controller proposals are still requested for product learning flow, but full-script duration changes are not applied to `reach_point_2d`; they are replaced by `phase_recovery`/`physical_bracket_recovery` evidence.
+
+### Validation results (2026-05-25)
+
+```bash
+pnpm build                         # OK — 8 packages
+pnpm test                          # OK — 14 tasks
+pnpm lint                          # OK — 8 tasks
+pnpm typecheck                     # OK — 14 tasks
+pnpm format:check                  # OK
+pnpm --filter @modubot/training test  # OK — 111 tests
+pnpm --filter @modubot/api test       # OK — 109 tests
+pnpm --filter @modubot/web build      # OK
+```
+
+### Known limitations
+
+- Recovery is still open-loop between attempts; no mid-run closed-loop replanning.
+- Phase-local bracket currently calibrates the drive phase only when heading remains acceptable and turn duration is compatible.
+- Goal Sensor / Camera Observation remains EPIC-11.
+
+---
+
 ## Stream I — Final QA, Docs & Completion Report
 
 **Status:** DONE
@@ -529,7 +579,139 @@ cd services/controller && pytest  # 49 passed, 1 xfailed
 - Closed-loop runtime (mid-run replan)
 - LLM critic (Ollama / n8n)
 - Advanced replay time scrubber
-- Full `reach_point_2d` compile/sim on off-axis targets (MVP still maps to `drive_distance` on +X)
+
+---
+
+## EPIC-10.3 — Live AI Training Session UX
+
+**Status:** DONE
+
+### Goal
+
+Make AI training visible as a live, multi-attempt session instead of a small synchronous batch. Product semantics remain:
+
+- **Run** = one inference attempt against the latest policy, no `/train`, no experiences submitted.
+- **Train** = practice session with many attempts, experience collection, batched policy updates, and visible learning evidence.
+
+### Delivered artifacts
+
+| Area | Files                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| API  | `apps/api/src/handlers/aiTrainingSessions.ts`, `apps/api/src/routes/ai.ts`, `apps/api/src/contracts/aiApi.ts`, `apps/api/src/contracts/trainingApi.ts`, `apps/api/src/handlers/aiTrain.ts`, `apps/api/src/handlers/trainingRun.ts`, `apps/api/src/routes/productAi.test.ts`                                                                                                                                        |
+| Web  | `apps/web/src/components/MissionRuntimeLab.tsx`, `apps/web/src/components/AttemptExplorer.tsx`, `apps/web/src/components/MissionMap2D.tsx`, `apps/web/src/lib/ai-api.ts`, `apps/web/src/lib/attempt-paths.ts`, `apps/web/src/lib/attempt-paths.test.ts`, `apps/web/src/lib/training-controls.ts`, `apps/web/src/lib/training-controls.test.ts`, `apps/web/src/lib/training-api.ts`, `apps/web/src/app/globals.css` |
+| Docs | `docs/reports/EPIC-10.md`, `docs/reports/README.md`, `docs/development-plan.md`, `docs/ai-architecture.md`, `docs/2d-mission-lab-epic-10.md`                                                                                                                                                                                                                                                                       |
+
+### Session API design
+
+Session-based training is additive; synchronous compatibility route remains available.
+
+| Route                                     | Behavior                                                                 |
+| ----------------------------------------- | ------------------------------------------------------------------------ |
+| `POST /ai/train/start`                    | Creates an in-memory training session and starts async batch progression |
+| `GET /ai/train/sessions/:sessionId`       | Returns compact session snapshot for polling                             |
+| `POST /ai/train/sessions/:sessionId/stop` | Marks a running session as stopped                                       |
+| `POST /ai/train`                          | Existing synchronous compatibility route; still works                    |
+
+The MVP intentionally uses **polling** (750 ms in web) rather than SSE. This keeps the API simple and satisfies near-live UX without introducing stream lifecycle handling.
+
+### Training loop behavior
+
+- Budgets supported by the product UI/API: **50 / 100 / 300** attempts.
+- Batch sizes supported: **5 / 10 / 20** attempts.
+- Each batch calls the existing AI training path, submits experiences to controller `/train`, records policy before/after, reward mean, loss, checkpoint id, and accepted/update-applied status.
+- Best-so-far is selected by **final distance to target** (`reachPoint.finalDistanceToTargetMeters` / `distanceToTargetMeters` fallback), not travelled distance.
+- `stopOnSuccess=true` stops the session when best attempt enters success radius; `continueAfterSuccess` can keep practicing.
+- In-memory storage only; no database persistence in this MVP.
+
+### UI changes
+
+- Replaced `Train max attempts` with an **AI Training** block:
+  - Training budget: 50 / 100 / 300
+  - Batch size: 5 / 10 / 20
+  - Stop on success
+  - Continue after success
+  - Start training / Stop training / Reset learning
+- Numeric leading-zero issue is removed from product flow; helper coverage verifies `"010"` sanitizes to `10`.
+- Added **Training Progress** panel:
+  - session status
+  - attempt progress
+  - best/current distance
+  - best/current reward
+  - policy version
+  - last policy update
+  - experiences submitted
+  - stop reason
+  - simple SVG charts for distance and reward
+- Attempt Explorer is grouped:
+  - Current
+  - Best
+  - Milestones
+  - Recent attempts
+  - All attempts collapsed
+- Selected attempt details show instruction phases, module commands, telemetry summary, policy update evidence, patched phase, patch reason, and safety recovery label when applicable.
+
+### Visualization strategy
+
+Default map layers are bounded for performance:
+
+- selected attempt: bold solid path
+- best attempt: highlighted best path with star
+- current/latest attempt: highlighted endpoint/path
+- last 20 attempts: faint dashed paths
+- older attempts: hidden unless explicitly enabled
+
+Layer toggles:
+
+- Best
+- Current
+- Last 20
+- All attempts
+- Heatmap
+
+Heatmap mode renders endpoint dots instead of hundreds of full path lines.
+
+### Performance safeguards
+
+- Session status returns compact attempt records, not raw full telemetry for every attempt.
+- Default map view hides older attempts.
+- All attempts are collapsed in the explorer.
+- Heatmap avoids full line rendering for dense sessions.
+- Session storage is in-memory and bounded by user-selected budget.
+
+### Validation (2026-05-25)
+
+```bash
+pnpm --filter @modubot/training test  # OK — 111 tests
+pnpm --filter @modubot/api test       # OK — 112 tests
+pnpm --filter @modubot/web test       # OK — 33 tests
+pnpm --filter @modubot/web build      # OK
+pnpm build                            # OK — after cleaning stale .next output
+pnpm test                             # OK — 14 turbo tasks
+pnpm lint                             # OK — 8 packages
+pnpm typecheck                        # OK — 14 turbo tasks
+pnpm format:check                     # OK
+```
+
+Note: an initial parallel validation run made `next build` and `turbo build/typecheck` contend over `.next`, causing missing generated manifest/type files. Re-running sequentially after `pnpm --filter @modubot/web clean` passed.
+
+### Known limitations
+
+- Sessions are in-memory only; refresh/server restart loses history.
+- Polling is used instead of SSE.
+- Attempt detail endpoint is not separate yet; selected details use compact attempt records.
+- Training batches reuse the validated backend training path; no closed-loop mid-run control.
+- No obstacles, camera/sensor observations, full robot constructor, LLM critic, Ollama/n8n requirement, or browser-to-controller calls.
+
+### Follow-up — Goal Sensor / Camera Observation
+
+EPIC-11 can build on this session model by adding observation evidence per attempt:
+
+- target visibility radius
+- first-seen time
+- closest observed distance
+- confidence score
+- observation-conditioned reward features
+- selected-attempt detail endpoint if raw observation/telemetry grows beyond compact summaries
 
 ---
 
@@ -544,6 +726,10 @@ cd services/controller && pytest  # 49 passed, 1 xfailed
 - [x] API supports `POST /ai/run` and `POST /ai/train`
 - [x] 2D target input (click map + `targetPoint`)
 - [x] Attempt Explorer — selected bold/solid, others dashed, best marked
+- [x] Live AI training session UX with polling progress
+- [x] Session API supports start/status/stop
+- [x] Training budgets 50/100/300 and batch sizes 5/10/20
+- [x] Policy update batches visible in API/UI
 - [x] Module instructions visible per attempt
 - [x] Safety/recovery evidence remains visible (product labels)
 - [x] Legacy routes compatible (`/mission/run`, `/training/run`)

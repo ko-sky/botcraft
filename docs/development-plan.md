@@ -10,7 +10,7 @@
 
 **MVP path (EPIC-09–14):** self-learning controller loop → 2D mission lab (Run/Train) → 2D map UI → attempt history & instruction runtime → observation hooks → demo polish.
 
-**Product UX (EPIC-10 — DONE):** user-facing **Run** (inference, latest checkpoint, no learning) and **Train** (multi-attempt + policy update); AI-only in UI. Heuristic remains **internal safety** on the backend; legacy `trainingStrategy` API kept for regression.
+**Product UX (EPIC-10 — DONE):** user-facing **Run** (inference, latest checkpoint, no learning) and **Train** (live multi-attempt session + batched policy updates); AI-only in UI. 2D training now phase-locks a good turn and calibrates only `drive_forward` when heading is acceptable. Heuristic/phase recovery remains **internal safety** on the backend; legacy `trainingStrategy` API kept for regression.
 
 **Post-MVP:** Ollama / n8n engineering critic — not required for the visual learning MVP.
 
@@ -250,12 +250,13 @@ Delivered optional `local_ai` patch strategy alongside EPIC-07 heuristic: contro
 
 **Status:** **DONE** — [reports/EPIC-10.md](./reports/EPIC-10.md) · [2d-mission-lab-epic-10.md](./2d-mission-lab-epic-10.md)
 
-| Stream | Focus                                                                                            |
-| ------ | ------------------------------------------------------------------------------------------------ |
-| A–I    | Semantics → API → controller → domain → web map → explorer → AI-only UI → DevOps → QA — **DONE** |
+| Stream | Focus                                                                                                        |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| A–I    | Semantics → API → controller → domain → web map → explorer → AI-only UI → DevOps → QA — **DONE**             |
+| 10.3   | Live AI training sessions: start/status/stop API, polling UX, progress charts, bounded map layers — **DONE** |
 
 - **Run** = latest policy checkpoint, one attempt, **no weight update**
-- **Train** = multi-attempt + experiences + `/train` + checkpoint bump
+- **Train** = live multi-attempt session + experiences + batched `/train` updates + checkpoint bump evidence
 - Heuristic / bracket recovery **internal only**; UI shows Run / Train + policy status
 - Legacy `POST /mission/run` and `/training/run` retained for EPIC-07/09 regression
 
@@ -321,7 +322,7 @@ Implementation summaries for finished epics:
 - [reports/EPIC-08.md](./reports/EPIC-08.md) — Local AI Controller (Streams A–I)
 - [reports/EPIC-09.md](./reports/EPIC-09.md) — Self-Learning Controller Loop (Streams A–I)
 - [reports/EPIC-09.2.md](./reports/EPIC-09.2.md) — Long Distance Mission Segmentation
-- [reports/EPIC-10.md](./reports/EPIC-10.md) — 2D Mission Lab Run vs Train (Streams A–I — **DONE**)
+- [reports/EPIC-10.md](./reports/EPIC-10.md) — 2D Mission Lab Run vs Train + Live AI Training Session UX (Streams A–I + 10.3 — **DONE**)
 
 ## Related Documents
 

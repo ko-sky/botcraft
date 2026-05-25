@@ -307,7 +307,7 @@ Deprecation of text-mission input is **not** Stream A; 2D target is additive unt
 3. **DSL caps** — segment duration limits (EPIC-09.2) enforced on all paths.
 4. **Simulation proof** — no mission success without sim result in tolerance band.
 5. **Run isolation** — Run handlers must not invoke train/update code paths (Stream B enforces in code + tests).
-6. **Train bounded** — max attempts, patch bounds, experience schema unchanged from EPIC-09.
+6. **Train bounded** — live session budgets 50/100/300, batch sizes 5/10/20, patch bounds, experience schema unchanged from EPIC-09.
 
 ---
 
@@ -316,9 +316,9 @@ Deprecation of text-mission input is **not** Stream A; 2D target is additive unt
 1. Open 2D Mission Lab.
 2. Click target point on map.
 3. **Run** — see current policy attempt (may miss target).
-4. **Train** — several attempts, policy updates.
+4. **Train** — live 50/100/300-attempt session, current/best/recent paths, policy updates every batch.
 5. **Run** again — compare trajectory vs step 3.
-6. Open Attempt Explorer — inspect instructions, patch reasons, learning evidence.
+6. Open Attempt Explorer — inspect current, best, milestones, recent attempts, instructions, patch reasons, learning evidence.
 
 ---
 
