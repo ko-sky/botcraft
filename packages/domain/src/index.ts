@@ -3,6 +3,7 @@ export * from "./fixtures/reachPoint2d.js";
 export * from "./fixtures/simpleCar.js";
 export * from "./schemas/mission.js";
 export * from "./schemas/pathResult2d.js";
+export * from "./schemas/reachPointAttemptMetrics.js";
 export * from "./schemas/reachPointOutcome.js";
 export * from "./schemas/robot.js";
 export * from "./schemas/simulation.js";

@@ -1,10 +1,10 @@
 import {
-  driveDistanceMissionIntentSchema,
+  missionIntentSchema,
   ROBOT_ID_SIMPLE_CAR_V1,
   simulationResultSchema,
   simulationResultStatusSchema,
   telemetryPointSchema,
-  type DriveDistanceMissionIntent,
+  type MissionIntent,
   type SimulationResult,
   type SimulationResultStatus,
   type TelemetryPoint,
@@ -76,21 +76,21 @@ export type MissionParseRequest = z.infer<typeof missionParseRequestSchema>;
 
 export const missionParseResponseDataSchema = z.object({
   sourceText: z.string().min(1),
-  intent: driveDistanceMissionIntentSchema,
+  intent: missionIntentSchema,
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID),
 });
 
 export type MissionParseResponseData = z.infer<typeof missionParseResponseDataSchema>;
 
 export const scriptCompileRequestSchema = z.object({
-  intent: driveDistanceMissionIntentSchema,
+  intent: missionIntentSchema,
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID).optional(),
 });
 
 export type ScriptCompileRequest = z.infer<typeof scriptCompileRequestSchema>;
 
 export const scriptCompileResponseDataSchema = z.object({
-  intent: driveDistanceMissionIntentSchema,
+  intent: missionIntentSchema,
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID),
   script: moduleScriptSchema,
   prettyScript: z.string().min(1),
@@ -102,7 +102,7 @@ export const scriptCompileResponseDataSchema = z.object({
 export type ScriptCompileResponseData = z.infer<typeof scriptCompileResponseDataSchema>;
 
 export const simulationRunRequestSchema = z.object({
-  intent: driveDistanceMissionIntentSchema,
+  intent: missionIntentSchema,
   script: moduleScriptSchema,
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID).optional(),
   includeTelemetry: z.boolean().optional(),
@@ -123,7 +123,7 @@ export type SimulationOutcome = z.infer<typeof simulationOutcomeSchema>;
 
 export const simulationRunResponseDataSchema = z.object({
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID),
-  intent: driveDistanceMissionIntentSchema,
+  intent: missionIntentSchema,
   script: moduleScriptSchema,
   simulation: simulationOutcomeSchema,
 });
@@ -159,7 +159,7 @@ export type MissionRunPipeline = z.infer<typeof missionRunPipelineSchema>;
 export const missionRunResponseDataSchema = z.object({
   sourceText: z.string().min(1),
   robotId: z.literal(PRODUCT_DEFAULT_ROBOT_ID),
-  intent: driveDistanceMissionIntentSchema,
+  intent: missionIntentSchema,
   script: moduleScriptSchema,
   prettyScript: z.string().min(1),
   compileNotes: z.array(compilerNoteSchema),
@@ -252,7 +252,7 @@ export function buildSimulationOutcome(params: {
 
 export function buildMissionParseResponseData(params: {
   sourceText: string;
-  intent: DriveDistanceMissionIntent;
+  intent: MissionIntent;
   robotId?: typeof PRODUCT_DEFAULT_ROBOT_ID;
 }): MissionParseResponseData {
   return missionParseResponseDataSchema.parse({
@@ -263,7 +263,7 @@ export function buildMissionParseResponseData(params: {
 }
 
 export function buildScriptCompileResponseData(params: {
-  intent: DriveDistanceMissionIntent;
+  intent: MissionIntent;
   script: ModuleScript;
   prettyScript: string;
   notes: ProductCompilerNote[];
@@ -282,7 +282,7 @@ export function buildScriptCompileResponseData(params: {
 }
 
 export function buildSimulationRunResponseData(params: {
-  intent: DriveDistanceMissionIntent;
+  intent: MissionIntent;
   script: ModuleScript;
   simulation: SimulationOutcome;
   robotId?: typeof PRODUCT_DEFAULT_ROBOT_ID;
@@ -310,7 +310,7 @@ export function buildMissionRunPipeline(missionStatus: SimulationResultStatus): 
 
 export function buildMissionRunResponseData(params: {
   sourceText: string;
-  intent: DriveDistanceMissionIntent;
+  intent: MissionIntent;
   script: ModuleScript;
   prettyScript: string;
   compileNotes: ProductCompilerNote[];

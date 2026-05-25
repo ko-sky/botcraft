@@ -1,5 +1,6 @@
 import {
   LOCAL_AI_CONTROLLER_STRATEGY_ID,
+  createMockLocalAiResetResult,
   createMockLocalAiTrainResult,
   createStatefulLocalAiControllerClient,
   type LocalAiControllerClient,
@@ -64,6 +65,7 @@ export function createRepeatingUnsafeScaleClient(): LocalAiControllerClient {
       trainingSteps: 0,
       policyVersion: 0,
     }),
+    resetLearning: async () => createMockLocalAiResetResult(),
   };
 }
 

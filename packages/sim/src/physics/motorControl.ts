@@ -1,6 +1,6 @@
 import type { RobotDefinition } from "@modubot/domain";
 import type { ModuleScript } from "@modubot/dsl";
-import { parseStraightDriveSegments } from "@modubot/dsl";
+import { parseDifferentialDrivePhases, parseStraightDriveSegments } from "@modubot/dsl";
 
 type MotorModule = Extract<RobotDefinition["modules"][number], { type: "motor" }>;
 
@@ -20,7 +20,7 @@ function getMotorModule(
 }
 
 function clampMotorSpeed(speed: number, maxSpeed: number): number {
-  return Math.min(Math.max(speed, 0), maxSpeed);
+  return Math.min(Math.max(speed, -maxSpeed), maxSpeed);
 }
 
 export type ActiveMotorSpeeds = {
@@ -28,45 +28,72 @@ export type ActiveMotorSpeeds = {
   rightMotorSpeed: number;
 };
 
-type SegmentTimelineEntry = {
+type PhaseTimelineEntry = {
   startMs: number;
   endMs: number;
-  speed: number;
+  leftSpeed: number;
+  rightSpeed: number;
 };
 
-function buildSegmentTimeline(script: ModuleScript): SegmentTimelineEntry[] {
-  const segments = parseStraightDriveSegments(script.commands);
+function buildPhaseTimeline(script: ModuleScript): PhaseTimelineEntry[] {
+  const differentialPhases = parseDifferentialDrivePhases(script.commands);
+  if (differentialPhases !== null) {
+    let cursorMs = 0;
+    return differentialPhases.map((phase) => {
+      if (phase.kind === "turn_in_place") {
+        const entry = {
+          startMs: cursorMs,
+          endMs: cursorMs + phase.durationMs,
+          leftSpeed: phase.leftSpeed,
+          rightSpeed: phase.rightSpeed,
+        };
+        cursorMs = entry.endMs;
+        return entry;
+      }
 
-  if (segments === null) {
-    throw new Error("Script must include valid sequential left/right straight-drive segments");
+      const entry = {
+        startMs: cursorMs,
+        endMs: cursorMs + phase.durationMs,
+        leftSpeed: phase.speed,
+        rightSpeed: phase.speed,
+      };
+      cursorMs = entry.endMs;
+      return entry;
+    });
+  }
+
+  const straightSegments = parseStraightDriveSegments(script.commands);
+  if (straightSegments === null) {
+    throw new Error("Script must include valid sequential left/right motor phase pairs");
   }
 
   let cursorMs = 0;
-  return segments.map((segment) => {
+  return straightSegments.map((segment) => {
     const entry = {
       startMs: cursorMs,
       endMs: cursorMs + segment.durationMs,
-      speed: segment.speed,
+      leftSpeed: segment.speed,
+      rightSpeed: segment.speed,
     };
     cursorMs = entry.endMs;
     return entry;
   });
 }
 
-function findActiveSegment(
-  timeline: readonly SegmentTimelineEntry[],
+function findActivePhase(
+  timeline: readonly PhaseTimelineEntry[],
   timeMs: number,
-): SegmentTimelineEntry | null {
-  for (const segment of timeline) {
-    if (timeMs >= segment.startMs && timeMs < segment.endMs) {
-      return segment;
+): PhaseTimelineEntry | null {
+  for (const phase of timeline) {
+    if (timeMs >= phase.startMs && timeMs < phase.endMs) {
+      return phase;
     }
   }
 
   return null;
 }
 
-/** Returns normalized motor outputs active at `timeMs` for sequential straight-drive segments. */
+/** Returns motor speeds active at `timeMs` for sequential straight-drive or turn+drive scripts. */
 export function getActiveMotorSpeeds(
   robot: RobotDefinition,
   script: ModuleScript,
@@ -74,16 +101,16 @@ export function getActiveMotorSpeeds(
 ): ActiveMotorSpeeds {
   const leftMotor = getMotorModule(robot, "left_motor");
   const rightMotor = getMotorModule(robot, "right_motor");
-  const timeline = buildSegmentTimeline(script);
-  const activeSegment = findActiveSegment(timeline, timeMs);
+  const timeline = buildPhaseTimeline(script);
+  const activePhase = findActivePhase(timeline, timeMs);
 
-  if (activeSegment === null) {
+  if (activePhase === null) {
     return { leftMotorSpeed: 0, rightMotorSpeed: 0 };
   }
 
   return {
-    leftMotorSpeed: clampMotorSpeed(activeSegment.speed, leftMotor.maxSpeed),
-    rightMotorSpeed: clampMotorSpeed(activeSegment.speed, rightMotor.maxSpeed),
+    leftMotorSpeed: clampMotorSpeed(activePhase.leftSpeed, leftMotor.maxSpeed),
+    rightMotorSpeed: clampMotorSpeed(activePhase.rightSpeed, rightMotor.maxSpeed),
   };
 }
 

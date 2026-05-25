@@ -3,7 +3,6 @@
 import type { AiRunSuccessData } from "../lib/ai-api";
 import { formatDurationMs, formatMeters, formatSignedMeters } from "../lib/formatters";
 import { formatTrainUpdateStatus } from "../lib/local-ai-formatters";
-import { distanceFromStartToTarget } from "../lib/attempt-paths";
 import type { MapTargetPoint } from "../lib/mission-map";
 import {
   describeProductControllerEvidence,
@@ -13,7 +12,7 @@ import {
 } from "../lib/product-ai-formatters";
 import { resolveRunInstructionUpdateReason } from "../lib/script-diff";
 import type { TrainingRunRecord, TrainingRunSuccessData } from "../lib/training-api";
-import { StraightDriveSegmentationPanel } from "./StraightDriveSegmentationPanel";
+import { InstructionPhasesPanel } from "./InstructionPhasesPanel";
 
 type RunAttemptContext = {
   mode: "run";
@@ -49,7 +48,7 @@ function resolveProductInstructionSource(props: AttemptDetailsPanelProps): strin
     props.data.localAi.enabled &&
     props.data.localAi.available &&
     props.data.localAi.safetyGuard?.action === "fallback_to_heuristic" &&
-    rawSource === "heuristic_optimizer"
+    (rawSource === "heuristic_optimizer" || rawSource === "phase_recovery")
   ) {
     return "Safety recovery";
   }
@@ -58,8 +57,9 @@ function resolveProductInstructionSource(props: AttemptDetailsPanelProps): strin
 }
 
 export function AttemptDetailsPanel(props: AttemptDetailsPanelProps) {
-  const { attempt, target } = props;
-  const targetDistance = distanceFromStartToTarget(target) ?? attempt.metrics.targetDistanceMeters;
+  const { attempt } = props;
+  const reachPoint = attempt.metrics.reachPoint;
+  const phaseEvidence = props.mode === "train" ? props.appliedPatch?.phaseEvidence : undefined;
 
   const patchReason =
     props.mode === "run"
@@ -116,17 +116,41 @@ export function AttemptDetailsPanel(props: AttemptDetailsPanelProps) {
       </div>
 
       <dl className="baseline-summary">
-        <div className="baseline-summary__row">
-          <dt>Target distance</dt>
-          <dd>{formatMeters(attempt.metrics.targetDistanceMeters, 1)}</dd>
-        </div>
-        <div className="baseline-summary__row">
-          <dt>Distance to target</dt>
-          <dd>
-            {formatMeters(attempt.metrics.actualDistanceMeters)} actual ·{" "}
-            {formatMeters(targetDistance, 1)} goal
-          </dd>
-        </div>
+        {reachPoint ? (
+          <>
+            <div className="baseline-summary__row">
+              <dt>Planned drive distance</dt>
+              <dd>{formatMeters(reachPoint.plannedDriveDistanceMeters, 2)}</dd>
+            </div>
+            <div className="baseline-summary__row">
+              <dt>Travelled distance</dt>
+              <dd>{formatMeters(reachPoint.travelledDistanceMeters, 2)}</dd>
+            </div>
+            <div className="baseline-summary__row">
+              <dt>Along-track progress</dt>
+              <dd>{formatMeters(reachPoint.alongTrackProgressMeters, 2)}</dd>
+            </div>
+            <div className="baseline-summary__row">
+              <dt>Heading error</dt>
+              <dd>{((Math.abs(reachPoint.headingErrorRad) * 180) / Math.PI).toFixed(1)}°</dd>
+            </div>
+            <div className="baseline-summary__row">
+              <dt>Final distance to target</dt>
+              <dd>{formatMeters(reachPoint.finalDistanceToTargetMeters)}</dd>
+            </div>
+          </>
+        ) : (
+          <>
+            <div className="baseline-summary__row">
+              <dt>Target distance</dt>
+              <dd>{formatMeters(attempt.metrics.targetDistanceMeters, 1)}</dd>
+            </div>
+            <div className="baseline-summary__row">
+              <dt>Actual distance</dt>
+              <dd>{formatMeters(attempt.metrics.actualDistanceMeters)}</dd>
+            </div>
+          </>
+        )}
         <div className="baseline-summary__row">
           <dt>Error</dt>
           <dd>{formatSignedMeters(attempt.metrics.errorMeters)}</dd>
@@ -143,6 +167,32 @@ export function AttemptDetailsPanel(props: AttemptDetailsPanelProps) {
           <dt>Update reason</dt>
           <dd>{patchReason}</dd>
         </div>
+        {phaseEvidence ? (
+          <>
+            <div className="baseline-summary__row">
+              <dt>Patched phase</dt>
+              <dd>{phaseEvidence.patchedPhase.replaceAll("_", " ")}</dd>
+            </div>
+            {phaseEvidence.frozenPhase ? (
+              <div className="baseline-summary__row">
+                <dt>Frozen phase</dt>
+                <dd>{phaseEvidence.frozenPhase.replaceAll("_", " ")}</dd>
+              </div>
+            ) : null}
+            <div className="baseline-summary__row">
+              <dt>Heading gate</dt>
+              <dd>
+                {phaseEvidence.headingGate} ({phaseEvidence.headingErrorDeg.toFixed(1)}°)
+              </dd>
+            </div>
+            {phaseEvidence.scaleFactor ? (
+              <div className="baseline-summary__row">
+                <dt>Drive scale</dt>
+                <dd>{phaseEvidence.scaleFactor.toFixed(2)}×</dd>
+              </div>
+            ) : null}
+          </>
+        ) : null}
         {props.mode === "run" ? (
           <div className="baseline-summary__row">
             <dt>Policy checkpoint</dt>
@@ -156,7 +206,7 @@ export function AttemptDetailsPanel(props: AttemptDetailsPanelProps) {
         ) : null}
       </dl>
 
-      <StraightDriveSegmentationPanel script={attempt.script} title="Module-level instructions" />
+      <InstructionPhasesPanel script={attempt.script} title="Instruction phases" />
 
       <details className="runtime-advanced">
         <summary>Raw module commands</summary>

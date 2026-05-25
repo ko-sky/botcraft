@@ -1,15 +1,22 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  deriveMissionTextFromTarget,
+  derivePlannedMissionCopy,
   distanceToTargetMeters,
+  MISSION_MAP_START,
   svgToWorld,
   worldToSvg,
 } from "./mission-map";
 
 describe("mission-map helpers", () => {
-  it("derives drive distance mission from target on +X axis", () => {
-    expect(deriveMissionTextFromTarget({ x: 10, y: 0 })).toBe("drive 10 meters");
+  it("derives straight drive mission when target is ahead on +X from center", () => {
+    expect(derivePlannedMissionCopy({ x: 35, y: 25 })).toBe("Planned mission: drive 10.00 m");
+  });
+
+  it("derives turn + drive mission for off-axis target", () => {
+    expect(derivePlannedMissionCopy({ x: 25, y: 35 })).toMatch(
+      /^Planned mission: turn .+ → drive 10\.00 m$/,
+    );
   });
 
   it("converts world and svg coordinates", () => {
@@ -19,7 +26,8 @@ describe("mission-map helpers", () => {
     expect(world.y).toBeCloseTo(5);
   });
 
-  it("computes distance from start to target", () => {
-    expect(distanceToTargetMeters({ x: 3, y: 4 })).toBe(5);
+  it("computes distance from centered start to target", () => {
+    expect(distanceToTargetMeters({ x: 28, y: 29 })).toBe(5);
+    expect(MISSION_MAP_START).toEqual({ x: 25, y: 25, headingRad: 0 });
   });
 });

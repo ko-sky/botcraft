@@ -6,6 +6,7 @@ import {
   MAX_MOTOR_COMMAND_DURATION_MS,
   parseStraightDriveSegments,
 } from "../segmentation/straightDriveSegments.js";
+import { parseDifferentialDrivePhases } from "../segmentation/differentialDrivePhases.js";
 import { MODULE_SCRIPT_VALIDATION_CODES as CODES } from "./issueCodes.js";
 
 function findRobotModule(robot: RobotDefinition, moduleId: string) {
@@ -81,7 +82,7 @@ function validatePerCommandSemantics(
   }
 }
 
-function validateStraightDriveSegmentPairs(script: ModuleScript, issues: ValidationIssue[]): void {
+function validateMotorSegmentPairs(script: ModuleScript, issues: ValidationIssue[]): void {
   const leftCount = script.commands.filter((command) => command.moduleId === "left_motor").length;
   const rightCount = script.commands.filter((command) => command.moduleId === "right_motor").length;
 
@@ -104,34 +105,66 @@ function validateStraightDriveSegmentPairs(script: ModuleScript, issues: Validat
   if (leftCount !== rightCount) {
     issues.push({
       code: CODES.INCOMPATIBLE_MOTOR_SEGMENT_COUNT,
-      message: `left_motor command count (${leftCount}) must match right_motor command count (${rightCount}) for straight-drive scripts.`,
+      message: `left_motor command count (${leftCount}) must match right_motor command count (${rightCount}).`,
       path: "commands",
     });
+    return;
   }
 
-  const segments = parseStraightDriveSegments(script.commands);
-  if (segments === null) {
-    if (leftCount > 0 && rightCount > 0) {
+  const straightSegments = parseStraightDriveSegments(script.commands);
+  if (straightSegments !== null) {
+    const referenceSpeed = straightSegments[0]?.speed;
+    if (
+      referenceSpeed !== undefined &&
+      straightSegments.some((segment) => segment.speed !== referenceSpeed)
+    ) {
       issues.push({
-        code: CODES.INCOMPATIBLE_MOTOR_DURATIONS,
-        message:
-          "Straight-drive scripts must use sequential left/right segment pairs with matching duration and speed per pair.",
+        code: CODES.INCOMPATIBLE_MOTOR_SEGMENT_SPEED,
+        message: "All straight-drive segments must use the same motor speed.",
         path: "commands",
       });
     }
     return;
   }
 
-  const referenceSpeed = segments[0]?.speed;
-  if (
-    referenceSpeed !== undefined &&
-    segments.some((segment) => segment.speed !== referenceSpeed)
-  ) {
-    issues.push({
-      code: CODES.INCOMPATIBLE_MOTOR_SEGMENT_SPEED,
-      message: "All straight-drive segments must use the same motor speed.",
-      path: "commands",
-    });
+  const differentialPhases = parseDifferentialDrivePhases(script.commands);
+  if (differentialPhases === null) {
+    if (leftCount > 0 && rightCount > 0) {
+      issues.push({
+        code: CODES.INCOMPATIBLE_DIFFERENTIAL_PHASES,
+        message:
+          "Motor scripts must use sequential left/right pairs — equal speeds for straight drive or opposite speeds for turn-in-place.",
+        path: "commands",
+      });
+    }
+    return;
+  }
+
+  for (const phase of differentialPhases) {
+    if (phase.kind === "turn_in_place") {
+      if (phase.leftSpeed === phase.rightSpeed) {
+        issues.push({
+          code: CODES.INCOMPATIBLE_DIFFERENTIAL_PHASES,
+          message: "Turn-in-place phases must use opposite left/right motor speeds.",
+          path: "commands",
+        });
+      }
+    }
+  }
+
+  const drivePhases = differentialPhases.filter((phase) => phase.kind === "straight_drive");
+  if (drivePhases.length > 0) {
+    const referenceSpeed = drivePhases[0]?.speed;
+    if (
+      referenceSpeed !== undefined &&
+      drivePhases.some((phase) => phase.speed !== referenceSpeed)
+    ) {
+      issues.push({
+        code: CODES.INCOMPATIBLE_MOTOR_SEGMENT_SPEED,
+        message: "All straight-drive phases must use the same motor speed.",
+        path: "commands",
+      });
+    }
   }
 }
 
@@ -154,7 +187,7 @@ export function validateModuleScript(
     });
   }
 
-  validateStraightDriveSegmentPairs(script, issues);
+  validateMotorSegmentPairs(script, issues);
   validatePerCommandSemantics(robot, script, issues);
 
   if (issues.length > 0) {

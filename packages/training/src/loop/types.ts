@@ -1,9 +1,5 @@
 import type { ModuleScript } from "@modubot/dsl";
-import type {
-  DriveDistanceMissionIntent,
-  RobotDefinition,
-  SimulationResult,
-} from "@modubot/domain";
+import type { MissionIntent, RobotDefinition, SimulationResult } from "@modubot/domain";
 
 import type { TrainingConfig } from "../schemas/config.js";
 import type { InstructionPatchStrategy } from "../patching/strategy/types.js";
@@ -22,7 +18,7 @@ export type TrainingSimulationRunner = (
 export type RunTrainingLoopParams = {
   initialScript: ModuleScript;
   robot: RobotDefinition;
-  intent: DriveDistanceMissionIntent;
+  intent: MissionIntent;
   config: TrainingConfig;
   runSimulation: TrainingSimulationRunner;
   /** Patch strategy — defaults to EPIC-07 drive-distance duration heuristic. */

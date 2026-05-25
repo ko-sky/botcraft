@@ -1,4 +1,4 @@
-import type { DriveDistanceMissionIntent, RobotDefinition } from "@modubot/domain";
+import type { MissionIntent, RobotDefinition } from "@modubot/domain";
 import type { ModuleScript } from "@modubot/dsl";
 
 import type {
@@ -13,7 +13,7 @@ import type { TrainingRun } from "../../schemas/run.js";
 export type InstructionPatchStrategySessionContext = {
   sessionId: string;
   sourceText: string;
-  intent: DriveDistanceMissionIntent;
+  intent: MissionIntent;
   initialScript: ModuleScript;
   latestRun: TrainingRun;
   runs: readonly TrainingRun[];

@@ -1,4 +1,5 @@
 import type { ModuleCommand } from "../schemas/commands.js";
+import { getDifferentialDriveTotalDurationMs } from "./differentialDrivePhases.js";
 
 /** Maximum duration for a single motor ROTATE command — aligned with simulation safety cap. */
 export const MAX_MOTOR_COMMAND_DURATION_MS = 120_000;
@@ -110,11 +111,16 @@ export function parseStraightDriveSegments(
 
 export function getStraightDriveTotalDurationMs(commands: readonly ModuleCommand[]): number {
   const segments = parseStraightDriveSegments(commands);
-  if (segments === null) {
-    return Math.max(0, ...commands.map((command) => command.durationMs));
+  if (segments !== null) {
+    return segments.reduce((sum, segment) => sum + segment.durationMs, 0);
   }
 
-  return segments.reduce((sum, segment) => sum + segment.durationMs, 0);
+  const differentialTotal = getDifferentialDriveTotalDurationMs(commands);
+  if (differentialTotal > 0) {
+    return differentialTotal;
+  }
+
+  return Math.max(0, ...commands.map((command) => command.durationMs));
 }
 
 export function isSegmentedStraightDriveScript(commands: readonly ModuleCommand[]): boolean {

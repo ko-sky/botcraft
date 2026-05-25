@@ -1,4 +1,4 @@
-import type { DriveDistanceMissionIntent, ValidationResult } from "@modubot/domain";
+import type { MissionIntent, ValidationResult } from "@modubot/domain";
 import type { ModuleScript } from "@modubot/dsl";
 
 /** Structured compiler/parser diagnostic. */
@@ -32,7 +32,7 @@ export type ParseAndCompileConfig = {
 };
 
 export type MissionParseResult =
-  | { ok: true; intent: DriveDistanceMissionIntent; sourceText: string }
+  | { ok: true; intent: MissionIntent; sourceText: string }
   | { ok: false; issues: CompilerIssue[] };
 
 export type MissionCompileResult =
@@ -55,7 +55,7 @@ export type MissionCompileResult =
 export type ParseAndCompileSuccess = {
   status: "success";
   sourceText: string;
-  intent: DriveDistanceMissionIntent;
+  intent: MissionIntent;
   script: ModuleScript;
   prettyScript: string;
   validationResult: Extract<ValidationResult, { ok: true }>;
@@ -69,7 +69,7 @@ export type ParseAndCompileFailure = {
   phase: ParseAndCompilePhase;
   issues: CompilerIssue[];
   notes: CompilerNote[];
-  intent?: DriveDistanceMissionIntent;
+  intent?: MissionIntent;
   script?: ModuleScript;
   prettyScript?: string;
   validationResult?: ValidationResult;

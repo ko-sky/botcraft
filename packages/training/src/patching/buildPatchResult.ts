@@ -3,7 +3,10 @@ import type { ModuleScript } from "@modubot/dsl";
 
 import { toInstructionPatchChange, validationStateFromResult } from "../instruction/adapters.js";
 import { resolveInstructionPatchSource } from "../instruction/adapters.js";
-import type { InstructionPatchSource } from "../schemas/instructionPatchView.js";
+import type {
+  InstructionPatchPhaseEvidence,
+  InstructionPatchSource,
+} from "../schemas/instructionPatchView.js";
 import { instructionPatchSchema } from "../schemas/instructionPatchView.js";
 import type { TrainingIssue } from "../schemas/issues.js";
 import {
@@ -24,6 +27,7 @@ export function buildModuleScriptPatchResult(params: {
   validationResult: ValidationResult;
   issues?: TrainingIssue[];
   durationScaleFactor?: number;
+  phaseEvidence?: InstructionPatchPhaseEvidence;
 }): ModuleScriptPatchResult {
   const patchSource = params.patchSource ?? resolveInstructionPatchSource(params.strategyId);
 
@@ -34,6 +38,7 @@ export function buildModuleScriptPatchResult(params: {
     validationState: validationStateFromResult(params.validationResult.ok),
     rationale: params.patchReason,
     changes: params.patches.map(toInstructionPatchChange),
+    ...(params.phaseEvidence !== undefined ? { phaseEvidence: params.phaseEvidence } : {}),
   });
 
   return moduleScriptPatchResultSchema.parse({

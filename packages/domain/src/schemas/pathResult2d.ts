@@ -9,6 +9,8 @@ export const pathSegment2dSchema = z.object({
   kind: pathSegmentKindSchema,
   distanceMeters: z.number().nonnegative().optional(),
   headingRad: z.number().optional(),
+  /** Signed turn angle (rad) for rotate_in_place segments — positive = counterclockwise. */
+  turnAngleRad: z.number().optional(),
 });
 
 /** Planned direct path from start pose to target — no obstacle avoidance. */

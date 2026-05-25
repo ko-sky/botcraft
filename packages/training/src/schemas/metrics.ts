@@ -1,5 +1,7 @@
-import { simulationResultStatusSchema } from "@modubot/domain";
 import { z } from "zod";
+
+import { reachPointAttemptMetricsSchema } from "@modubot/domain";
+import { simulationResultStatusSchema } from "@modubot/domain";
 
 export const distanceDeviationSchema = z.enum(["undershoot", "overshoot", "on_target"]);
 
@@ -19,6 +21,11 @@ export const trainingMetricsSchema = z.object({
   batteryUsedWh: z.number().nonnegative(),
   telemetrySampleCount: z.number().int().nonnegative(),
   reason: z.string().nullable(),
+  /** Euclidean distance to 2D target point (reach_point_2d missions). */
+  distanceToTargetMeters: z.number().nonnegative().optional(),
+  finalPosition: z.object({ x: z.number(), y: z.number() }).optional(),
+  /** Full 2D attempt geometry (reach_point_2d missions). */
+  reachPoint: reachPointAttemptMetricsSchema.optional(),
 });
 
 export type TrainingMetrics = z.infer<typeof trainingMetricsSchema>;

@@ -1,4 +1,5 @@
 import { validateModuleScript, type ModuleScript } from "@modubot/dsl";
+import { isReachPointMissionIntent } from "@modubot/domain";
 
 import type { InstructionPatch } from "../schemas/instructionPatchView.js";
 import type { TrainingIssue } from "../schemas/issues.js";
@@ -140,6 +141,7 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
       targetDistanceMeters: config.targetDistanceMeters,
       toleranceMeters: config.toleranceMeters,
       reason: simulationOutput.reason ?? null,
+      missionIntent: params.intent,
     });
     runs.push(trainingRun);
 
@@ -160,8 +162,14 @@ export async function runTrainingLoop(params: RunTrainingLoopParams): Promise<Tr
         trainingRun,
         config.targetDistanceMeters,
       );
+      const phaseRecoveryCanContinue =
+        isReachPointMissionIntent(params.intent) && trainingRun.metrics.reachPoint !== undefined;
 
-      if (!bracketRecoveryPending && errorImprovementMeters < config.minImprovementMeters) {
+      if (
+        !phaseRecoveryCanContinue &&
+        !bracketRecoveryPending &&
+        errorImprovementMeters < config.minImprovementMeters
+      ) {
         stopReason = "no_improvement";
         stopMessage = formatNoImprovementStopMessage({
           latestRunErrorDeltaMeters: errorImprovementMeters,

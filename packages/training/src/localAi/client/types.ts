@@ -44,6 +44,21 @@ export type LocalAiTrainUpdateResult = {
   skippedReason?: string | null;
 };
 
+/** Dev-only policy reset summary from POST /learning/reset. */
+export type LocalAiLearningResetResult = {
+  status: "reset";
+  message: string;
+  policyVersion: number;
+  checkpointId: string;
+  updateCount: number;
+  trainingSteps: number;
+  totalExperienceCount: number;
+  checkpointArchived: boolean;
+  archivePath?: string | null;
+  experienceLogPreserved: boolean;
+  experienceLogEntryCount: number;
+};
+
 /** HTTP boundary for the optional local AI controller service (injected in API tests). */
 export type LocalAiControllerClient = {
   isAvailable(): Promise<boolean>;
@@ -54,4 +69,5 @@ export type LocalAiControllerClient = {
   ): Promise<unknown>;
   train(experiences: LocalAiTrainUpdateExperience[]): Promise<LocalAiTrainUpdateResult>;
   getMetadata(): Promise<LocalAiControllerMetadata>;
+  resetLearning(): Promise<LocalAiLearningResetResult>;
 };

@@ -7,12 +7,65 @@ import {
 } from "../constants.js";
 import type { DriveDistanceMissionIntent, ReachPointMissionIntent } from "../schemas/mission.js";
 import type { PathResult2D } from "../schemas/pathResult2d.js";
+import type { ReachPointAttemptMetrics } from "../schemas/reachPointAttemptMetrics.js";
 import type { ReachPointOutcome } from "../schemas/reachPointOutcome.js";
+import type { SimulationResult } from "../schemas/simulation.js";
 import type { Pose2D, TargetPoint, World2D } from "../schemas/world2d.js";
 
-/** Origin-facing start pose for MVP lab sessions. */
+/** Center of the default 50×50 m lab world — robot starts here in the 2D Mission Lab. */
+export function centeredStartPose(world: World2D = defaultWorld2D()): Pose2D {
+  return {
+    x: world.origin.x + world.widthMeters / 2,
+    y: world.origin.y + world.heightMeters / 2,
+    headingRad: 0,
+  };
+}
+
+/** Default start pose for 2D target-point missions (center of lab world). */
 export function defaultStartPose(): Pose2D {
-  return { x: 0, y: 0, headingRad: 0 };
+  return centeredStartPose();
+}
+
+export function normalizeAngleRad(angleRad: number): number {
+  let normalized = angleRad;
+
+  while (normalized > Math.PI) {
+    normalized -= 2 * Math.PI;
+  }
+
+  while (normalized < -Math.PI) {
+    normalized += 2 * Math.PI;
+  }
+
+  return normalized;
+}
+
+export type ReachPointPlan = {
+  startPose: Pose2D;
+  target: TargetPoint;
+  desiredHeadingRad: number;
+  turnAngleRad: number;
+  driveDistanceMeters: number;
+  requiresTurn: boolean;
+  toleranceMeters: number;
+};
+
+/** Geometry for a reach-point mission — backend-owned, not learned by AI. */
+export function computeReachPointPlan(intent: ReachPointMissionIntent): ReachPointPlan {
+  const startPose = resolveMissionStartPose(intent);
+  const desiredHeadingRad = headingRadToTarget(startPose, intent.target);
+  const turnAngleRad = normalizeAngleRad(desiredHeadingRad - startPose.headingRad);
+  const driveDistanceMeters = distanceToTarget(startPose, intent.target);
+
+  return {
+    startPose,
+    target: intent.target,
+    desiredHeadingRad,
+    turnAngleRad,
+    driveDistanceMeters,
+    requiresTurn: Math.abs(turnAngleRad) > 1e-6,
+    toleranceMeters: intent.toleranceMeters,
+  };
 }
 
 /** Default flat 2D world bounds for target-point missions. */
@@ -100,21 +153,21 @@ export function driveDistanceIntentToReachPointIntent(
 export function buildDirectPathResult(intent: ReachPointMissionIntent): PathResult2D {
   const startPose = resolveMissionStartPose(intent);
   const distanceToTargetMeters = distanceToTarget(startPose, intent.target);
-  const targetHeadingRad = headingRadToTarget(startPose, intent.target);
-  const headingDeltaRad = normalizeAngleRad(targetHeadingRad - startPose.headingRad);
+  const plan = computeReachPointPlan(intent);
 
   const segments: PathResult2D["segments"] = [];
 
-  if (Math.abs(headingDeltaRad) > 1e-6) {
+  if (plan.requiresTurn) {
     segments.push({
       kind: "rotate_in_place",
-      headingRad: targetHeadingRad,
+      headingRad: plan.desiredHeadingRad,
+      turnAngleRad: plan.turnAngleRad,
     });
   }
 
   segments.push({
     kind: "straight_drive",
-    distanceMeters: distanceToTargetMeters,
+    distanceMeters: plan.driveDistanceMeters,
   });
 
   return {
@@ -124,6 +177,76 @@ export function buildDirectPathResult(intent: ReachPointMissionIntent): PathResu
     segments,
     totalDistanceMeters: distanceToTargetMeters,
     distanceToTargetMeters,
+  };
+}
+
+/** Signed progress along the planned drive axis from start toward target. */
+export function computeAlongTrackProgressMeters(params: {
+  startPose: Pose2D;
+  finalPose: Pose2D;
+  desiredHeadingRad: number;
+}): number {
+  const dx = params.finalPose.x - params.startPose.x;
+  const dy = params.finalPose.y - params.startPose.y;
+
+  return dx * Math.cos(params.desiredHeadingRad) + dy * Math.sin(params.desiredHeadingRad);
+}
+
+/** Lateral offset from the planned drive axis (positive = left of axis). */
+export function computeCrossTrackErrorMeters(params: {
+  startPose: Pose2D;
+  finalPose: Pose2D;
+  desiredHeadingRad: number;
+}): number {
+  const dx = params.finalPose.x - params.startPose.x;
+  const dy = params.finalPose.y - params.startPose.y;
+
+  return -dx * Math.sin(params.desiredHeadingRad) + dy * Math.cos(params.desiredHeadingRad);
+}
+
+export function computeHeadingErrorRad(
+  desiredHeadingRad: number,
+  actualHeadingRad: number,
+): number {
+  return normalizeAngleRad(desiredHeadingRad - actualHeadingRad);
+}
+
+/** Full 2D attempt metrics from simulation outcome — backend-owned geometry. */
+export function computeReachPointAttemptMetrics(
+  intent: ReachPointMissionIntent,
+  result: Pick<SimulationResult, "actualDistanceMeters" | "finalPose" | "distanceToTargetMeters">,
+): ReachPointAttemptMetrics {
+  const plan = computeReachPointPlan(intent);
+  const finalPose = result.finalPose ?? {
+    ...plan.startPose,
+    headingRad: plan.startPose.headingRad,
+  };
+  const finalDistanceToTargetMeters =
+    result.distanceToTargetMeters ?? distanceToTarget(finalPose, intent.target);
+
+  return {
+    startPose: plan.startPose,
+    targetPoint: intent.target,
+    desiredHeadingRad: plan.desiredHeadingRad,
+    plannedTurnAngleRad: plan.turnAngleRad,
+    actualFinalHeadingRad: finalPose.headingRad,
+    headingErrorRad: computeHeadingErrorRad(plan.desiredHeadingRad, finalPose.headingRad),
+    plannedDriveDistanceMeters: plan.driveDistanceMeters,
+    travelledDistanceMeters: result.actualDistanceMeters,
+    alongTrackProgressMeters: computeAlongTrackProgressMeters({
+      startPose: plan.startPose,
+      finalPose,
+      desiredHeadingRad: plan.desiredHeadingRad,
+    }),
+    crossTrackErrorMeters: computeCrossTrackErrorMeters({
+      startPose: plan.startPose,
+      finalPose,
+      desiredHeadingRad: plan.desiredHeadingRad,
+    }),
+    finalPosition: { x: finalPose.x, y: finalPose.y },
+    finalDistanceToTargetMeters,
+    successRadiusMeters: intent.toleranceMeters,
+    targetReached: isWithinSuccessRadius(finalDistanceToTargetMeters, intent.toleranceMeters),
   };
 }
 
@@ -141,18 +264,4 @@ export function evaluateReachPointOutcome(
     absoluteDistanceErrorMeters: Math.max(0, signedDistanceErrorMeters),
     signedDistanceErrorMeters,
   };
-}
-
-function normalizeAngleRad(angleRad: number): number {
-  let normalized = angleRad;
-
-  while (normalized > Math.PI) {
-    normalized -= 2 * Math.PI;
-  }
-
-  while (normalized < -Math.PI) {
-    normalized += 2 * Math.PI;
-  }
-
-  return normalized;
 }

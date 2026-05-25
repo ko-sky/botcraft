@@ -10,6 +10,11 @@ export {
 } from "./compiler/compileDriveDistance.js";
 export { DRIVE_DISTANCE_COMPILE_STRATEGY_ID } from "./compiler/compileStrategy.js";
 export { compileMissionIntent, MISSION_COMPILE_CODES } from "./compiler/compileMissionIntent.js";
+export {
+  compileReachPointMission,
+  REACH_POINT_COMPILE_STRATEGY,
+  REACH_POINT_COMPILE_STRATEGY_ID,
+} from "./compiler/compileReachPoint.js";
 export { parseAndCompileMission } from "./pipeline/parseAndCompileMission.js";
 export { MISSION_PARSE_CODES, parseMissionText } from "./parser/parseMissionText.js";
 export type {

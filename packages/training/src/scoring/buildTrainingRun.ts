@@ -1,3 +1,4 @@
+import type { MissionIntent } from "@modubot/domain";
 import type { ModuleScript } from "@modubot/dsl";
 import type { SimulationResult } from "@modubot/domain";
 
@@ -17,12 +18,14 @@ export function buildTrainingRun(params: {
   targetDistanceMeters: number;
   toleranceMeters: number;
   reason?: string | null;
+  missionIntent?: MissionIntent;
 }): TrainingRun {
   const metrics = deriveTrainingMetrics({
     result: params.result,
     targetDistanceMeters: params.targetDistanceMeters,
     toleranceMeters: params.toleranceMeters,
     ...(params.reason !== undefined ? { reason: params.reason } : {}),
+    ...(params.missionIntent !== undefined ? { missionIntent: params.missionIntent } : {}),
   });
   const score = computeTrainingScore(metrics);
 

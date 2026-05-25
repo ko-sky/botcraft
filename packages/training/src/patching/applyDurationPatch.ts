@@ -2,8 +2,10 @@ import type { ModuleScript } from "@modubot/dsl";
 import {
   buildStraightDriveSegmentCommands,
   getStraightDriveTotalDurationMs,
+  parseDifferentialDrivePhases,
   parseStraightDriveSegments,
   splitDurationIntoSegments,
+  buildReachPointScriptCommands,
 } from "@modubot/dsl";
 
 import { PATCH_MIN_DURATION_MS } from "./constants.js";
@@ -24,6 +26,50 @@ function buildResegmentedScript(params: {
   patches: ScriptPatch[];
   previousCommands: ModuleScript["commands"];
 } {
+  const differentialPhases = parseDifferentialDrivePhases(params.script.commands);
+
+  if (differentialPhases !== null && differentialPhases.length > 0) {
+    const previousTotal = differentialPhases.reduce((sum, phase) => sum + phase.durationMs, 0);
+    const scaleFactor = previousTotal > 0 ? params.totalDurationMs / previousTotal : 1;
+
+    const turnPhases = differentialPhases
+      .filter((phase) => phase.kind === "turn_in_place")
+      .map((phase) => ({
+        leftSpeed: phase.leftSpeed,
+        rightSpeed: phase.rightSpeed,
+        totalDurationMs: Math.max(1, Math.round(phase.durationMs * scaleFactor)),
+      }));
+
+    const drivePhases = differentialPhases
+      .filter((phase) => phase.kind === "straight_drive")
+      .map((phase) => ({
+        speed: phase.speed,
+        totalDurationMs: Math.max(1, Math.round(phase.durationMs * scaleFactor)),
+      }));
+
+    const patchedCommands = buildReachPointScriptCommands({
+      ...(turnPhases.length > 0 ? { turnPhases } : {}),
+      drivePhases,
+    });
+
+    const scriptIdSuffix =
+      params.scriptIdSuffix ?? `_patch_d${Math.round(params.totalDurationMs / 1000)}`;
+    const versionSuffix = params.versionSuffix ?? `-p${Math.round(params.totalDurationMs / 1000)}`;
+
+    const patchedScript: ModuleScript = {
+      ...params.script,
+      scriptId: `${params.script.scriptId}${scriptIdSuffix}`,
+      version: `${params.script.version}${versionSuffix}`,
+      commands: patchedCommands,
+    };
+
+    return {
+      patchedScript,
+      patches: [],
+      previousCommands: params.script.commands,
+    };
+  }
+
   const speed = resolveSegmentSpeed(params.script);
   const segmentDurationsMs = splitDurationIntoSegments(params.totalDurationMs);
   const patchedCommands = buildStraightDriveSegmentCommands({

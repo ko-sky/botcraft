@@ -44,18 +44,29 @@ describe("@modubot/domain reach_point_2d mission", () => {
   });
 
   it("maps drive 10 meters forward to target point directly ahead", () => {
-    const mapped = driveDistanceIntentToReachPointIntent(drive10mMissionIntent);
+    const mapped = driveDistanceIntentToReachPointIntent(drive10mMissionIntent, {
+      x: 0,
+      y: 0,
+      headingRad: 0,
+    });
 
     expect(mapped.type).toBe("reach_point_2d");
     expect(mapped.target.x).toBeCloseTo(10);
     expect(mapped.target.y).toBeCloseTo(0);
     expect(mapped.toleranceMeters).toBe(drive10mMissionIntent.toleranceMeters);
   });
+
+  it("maps drive 10 meters forward from centered start to target ahead on +X", () => {
+    const mapped = driveDistanceIntentToReachPointIntent(drive10mMissionIntent);
+
+    expect(mapped.target.x).toBeCloseTo(35);
+    expect(mapped.target.y).toBeCloseTo(25);
+  });
 });
 
 describe("@modubot/domain 2D world and helpers", () => {
   it("provides default start pose and world bounds", () => {
-    expect(defaultStartPose()).toEqual({ x: 0, y: 0, headingRad: 0 });
+    expect(defaultStartPose()).toEqual({ x: 25, y: 25, headingRad: 0 });
 
     const world = defaultWorld2D();
     expect(world2dSchema.parse(world)).toEqual(world);
@@ -73,7 +84,7 @@ describe("@modubot/domain 2D world and helpers", () => {
 
 describe("@modubot/domain distance-to-target and success radius", () => {
   it("computes distance from pose to target", () => {
-    const start = defaultStartPose();
+    const start = { x: 0, y: 0, headingRad: 0 };
     expect(distanceToTarget(start, { x: 3, y: 4 })).toBe(5);
   });
 
@@ -103,7 +114,7 @@ describe("@modubot/domain direct path result", () => {
   it("builds rotate + straight segments for off-axis target", () => {
     const intent = buildReachPointMissionIntent({
       target: { x: 0, y: 10 },
-      startPose: defaultStartPose(),
+      startPose: { x: 0, y: 0, headingRad: 0 },
     });
 
     const path = buildDirectPathResult(intent);

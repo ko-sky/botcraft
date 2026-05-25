@@ -1,5 +1,6 @@
 import {
   LOCAL_AI_CONTROLLER_STRATEGY_ID,
+  createMockLocalAiResetResult,
   createMockLocalAiTrainResult,
   type LocalAiControllerClient,
 } from "@modubot/training";
@@ -55,5 +56,6 @@ export function createDrive100mUnsafeAiClient(): LocalAiControllerClient {
       trainingSteps: 0,
       policyVersion: 0,
     }),
+    resetLearning: async () => createMockLocalAiResetResult(),
   };
 }

@@ -1,5 +1,6 @@
 import {
   LOCAL_AI_CONTROLLER_STRATEGY_ID,
+  createMockLocalAiResetResult,
   createMockLocalAiTrainResult,
   type LocalAiControllerClient,
   type LocalAiTrainUpdateResult,
@@ -76,6 +77,7 @@ function createMockLocalAiClient(
     suggest,
     train,
     getMetadata,
+    resetLearning: async () => createMockLocalAiResetResult(),
     ...overrides,
   };
 }

@@ -1,4 +1,5 @@
-import type { ValidationIssue } from "@modubot/domain";
+import type { MissionIntent, ValidationIssue } from "@modubot/domain";
+import { computeReachPointPlan, isReachPointMissionIntent } from "@modubot/domain";
 import { validateModuleScript } from "@modubot/dsl";
 
 import { buildModuleScriptPatchResult } from "../../patching/buildPatchResult.js";
@@ -15,6 +16,7 @@ import type { LocalAiControllerProposal } from "../boundary/schemas.js";
 import type { LocalAiControllerClient } from "../client/types.js";
 import { LOCAL_AI_CONTROLLER_STRATEGY_ID } from "../constants.js";
 import { proposeDriveDistanceDurationPatch } from "../../patching/strategy/driveDistanceDurationPatchStrategy.js";
+import { proposeReachPointPhasePatch } from "../../patching/strategy/reachPointPhasePatchStrategy.js";
 import {
   buildUnsafePhysicalScaleGuardEvidence,
   evaluatePhysicalScaleGuard,
@@ -29,6 +31,14 @@ import {
 const PATCH_REJECTED_REASON = "Patch rejected: resulting script failed DSL validation.";
 const MISSING_SESSION_REASON =
   "Local AI patch strategy requires training session context from the loop.";
+
+function resolveIntentTargetDistance(intent: MissionIntent): number {
+  if (isReachPointMissionIntent(intent)) {
+    return computeReachPointPlan(intent).driveDistanceMeters;
+  }
+
+  return intent.distanceMeters;
+}
 
 function mapValidationIssues(issues: ValidationIssue[]): TrainingIssue[] {
   return issues.map((issue) => ({
@@ -63,6 +73,17 @@ function recordSafetyGuard(
   events?.push(evidence);
 }
 
+function resolveHeuristicFallbackPatch(
+  context: InstructionPatchStrategyContext,
+  intent: MissionIntent,
+): ModuleScriptPatchResult {
+  if (isReachPointMissionIntent(intent)) {
+    return proposeReachPointPhasePatch(context, { patchSource: "phase_recovery" });
+  }
+
+  return proposeDriveDistanceDurationPatch(context);
+}
+
 export function createLocalAiControllerPatchStrategy(deps: {
   client: LocalAiControllerClient;
   physicalGuard?: LocalAiPhysicalGuardOptions;
@@ -93,13 +114,18 @@ export function createLocalAiControllerPatchStrategy(deps: {
       }
 
       if (
-        canAttemptBracketRecovery(session.runs, session.latestRun, session.intent.distanceMeters)
+        !isReachPointMissionIntent(session.intent) &&
+        canAttemptBracketRecovery(
+          session.runs,
+          session.latestRun,
+          resolveIntentTargetDistance(session.intent),
+        )
       ) {
         const recoveryPatch = proposeBracketRecoveryPatch({
           script: context.script,
           robot: context.robot,
           runs: session.runs,
-          targetDistanceMeters: session.intent.distanceMeters,
+          targetDistanceMeters: resolveIntentTargetDistance(session.intent),
           ...(context.patchSequence !== undefined ? { patchSequence: context.patchSequence } : {}),
         });
 
@@ -137,7 +163,7 @@ export function createLocalAiControllerPatchStrategy(deps: {
               sessionId: session.sessionId,
               robotId: context.robot.robotId,
               sourceText: session.sourceText,
-              targetDistanceMeters: session.intent.distanceMeters,
+              targetDistanceMeters: resolveIntentTargetDistance(session.intent),
               toleranceMeters: session.intent.toleranceMeters,
               maxRuns: session.maxRuns,
               stopOnSuccess: true,
@@ -214,6 +240,16 @@ export function createLocalAiControllerPatchStrategy(deps: {
       const proposal = validation.proposal;
 
       if (proposal.outcome === "no_proposal") {
+        if (isReachPointMissionIntent(session.intent)) {
+          const phasePatch = proposeReachPointPhasePatch(context, {
+            patchSource: "phase_recovery",
+          });
+
+          if (phasePatch.status === "patched" || phasePatch.status === "no_patch") {
+            return phasePatch;
+          }
+        }
+
         return buildModuleScriptPatchResult({
           status: "no_patch",
           strategyId: LOCAL_AI_CONTROLLER_STRATEGY_ID,
@@ -243,6 +279,25 @@ export function createLocalAiControllerPatchStrategy(deps: {
         });
       }
 
+      if (isReachPointMissionIntent(session.intent)) {
+        const phasePatch = proposeReachPointPhasePatch(context, {
+          patchSource: "phase_recovery",
+        });
+
+        if (phasePatch.status === "patched" || phasePatch.status === "no_patch") {
+          return {
+            ...phasePatch,
+            patchReason: `Rejected full-script AI proposal for phase-locked 2D recovery. ${phasePatch.patchReason}`,
+            instructionPatch: {
+              ...phasePatch.instructionPatch,
+              rationale: `Rejected full-script AI proposal for phase-locked 2D recovery. ${phasePatch.instructionPatch.rationale}`,
+            },
+          };
+        }
+
+        return phasePatch;
+      }
+
       const aiScaleFactor = extractAiScaleFactor(proposal);
 
       if (aiScaleFactor !== undefined && deps.physicalGuard !== undefined) {
@@ -262,10 +317,10 @@ export function createLocalAiControllerPatchStrategy(deps: {
           recordSafetyGuard(deps.physicalGuard.safetyGuardEvents, guardEvidence);
 
           if (deps.physicalGuard.fallbackToHeuristic === true) {
-            const fallbackResult = proposeDriveDistanceDurationPatch(context);
+            const fallbackResult = resolveHeuristicFallbackPatch(context, session.intent);
             return {
               ...fallbackResult,
-              patchReason: `Local AI physical guard: unsafe scale ${guard.aiScale.toFixed(3)} vs expected ${guard.expectedScale.toFixed(3)} — heuristic fallback applied. ${fallbackResult.patchReason}`,
+              patchReason: `Local AI physical guard: unsafe scale ${guard.aiScale.toFixed(3)} vs expected ${guard.expectedScale.toFixed(3)} — internal recovery applied. ${fallbackResult.patchReason}`,
             };
           }
 

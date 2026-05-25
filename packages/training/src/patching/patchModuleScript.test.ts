@@ -200,7 +200,9 @@ describe("@modubot/training patchModuleScriptFromMetrics", () => {
 
     expect(result.status).toBe("rejected");
     expect(result.validationResult.ok).toBe(false);
-    expect(result.issues.some((issue) => issue.code === "INCOMPATIBLE_MOTOR_DURATIONS")).toBe(true);
+    expect(result.issues.some((issue) => issue.code === "INCOMPATIBLE_DIFFERENTIAL_PHASES")).toBe(
+      true,
+    );
   });
 
   it("preserves robotId, op, module structure, and speed while patching duration", () => {

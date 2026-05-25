@@ -1,15 +1,16 @@
 import type {
   DriveDistanceMissionIntent,
+  ReachPointMissionIntent,
   RobotDefinition,
   SimulationConfig,
   WorldDefinition,
 } from "@modubot/domain";
 import type { ModuleScript } from "@modubot/dsl";
 
-/** Full input for a drive-distance simulation run. */
+/** Full input for a mission simulation run. */
 export type SimulationInput = {
   robot: RobotDefinition;
-  mission: DriveDistanceMissionIntent;
+  mission: DriveDistanceMissionIntent | ReachPointMissionIntent;
   world: WorldDefinition;
   config: SimulationConfig;
   script: ModuleScript;
@@ -22,4 +23,5 @@ export type SimulationExecutionContext = {
   toleranceMeters: number;
   initialBatteryWh: number;
   maxCommandDurationMs: number;
+  missionKind: "drive_distance" | "reach_point_2d";
 };

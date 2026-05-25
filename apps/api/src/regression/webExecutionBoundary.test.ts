@@ -92,6 +92,7 @@ describe("Web execution boundary (EPIC-08 Stream H)", () => {
 
     expect(contents).toContain("getApiBaseUrl()}/ai/run");
     expect(contents).toContain("getApiBaseUrl()}/ai/train");
+    expect(contents).toContain("getApiBaseUrl()}/ai/learning/reset");
     expect(contents).not.toMatch(/8081/);
     expect(contents).not.toMatch(/\/suggest/);
   });

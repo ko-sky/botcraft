@@ -2,6 +2,7 @@ import type {
   LocalAiControllerClient,
   LocalAiControllerMetadata,
   LocalAiControllerContext,
+  LocalAiLearningResetResult,
   LocalAiTrainUpdateExperience,
   LocalAiTrainUpdateResult,
 } from "@modubot/training";
@@ -172,6 +173,31 @@ export function createLocalAiControllerClient(
             ? { checkpointLoaded: body.checkpointLoaded }
             : {}),
         };
+      } catch (error) {
+        throw mapAbortError(error);
+      }
+    },
+
+    async resetLearning(): Promise<LocalAiLearningResetResult> {
+      try {
+        const response = await fetchWithTimeout(
+          `${config.baseUrl}/learning/reset`,
+          { method: "POST" },
+          config.timeoutMs,
+        );
+
+        if (response.status === 404) {
+          throw new Error("LEARNING_RESET_DISABLED");
+        }
+
+        if (!response.ok) {
+          const text = await response.text();
+          throw new Error(
+            `Local AI controller /learning/reset failed (${response.status}): ${text.slice(0, 200)}`,
+          );
+        }
+
+        return (await response.json()) as LocalAiLearningResetResult;
       } catch (error) {
         throw mapAbortError(error);
       }

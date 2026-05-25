@@ -7,12 +7,21 @@ describe("resolveProductMissionText", () => {
     expect(resolveProductMissionText({ missionText: " drive 10 meters " })).toBe("drive 10 meters");
   });
 
-  it("derives distance from target point", () => {
+  it("returns honest turn+drive copy for off-axis target from centered start", () => {
     expect(
       resolveProductMissionText({
         missionText: "ignored",
         targetPoint: { x: 10, y: 0 },
       }),
-    ).toBe("drive 10 meters");
+    ).toMatch(/^Planned mission: turn .+ → drive .+ m$/);
+  });
+
+  it("returns drive-only copy when target is ahead on +X from center", () => {
+    expect(
+      resolveProductMissionText({
+        missionText: "ignored",
+        targetPoint: { x: 35, y: 25 },
+      }),
+    ).toBe("Planned mission: drive 10.00 m");
   });
 });

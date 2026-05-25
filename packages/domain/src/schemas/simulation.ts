@@ -5,6 +5,7 @@ import {
   DEFAULT_TELEMETRY_INTERVAL_MS,
   DEFAULT_TICK_MS,
 } from "../constants.js";
+import { pose2dSchema, targetPointSchema } from "./world2d.js";
 
 export const simulationConfigSchema = z.object({
   tickMs: z.number().int().positive(),
@@ -32,6 +33,10 @@ export const simulationResultSchema = z.object({
   durationMs: z.number().nonnegative(),
   batteryUsedWh: z.number().nonnegative(),
   telemetry: z.array(telemetryPointSchema),
+  /** Final Euclidean distance to target point (reach_point_2d missions). */
+  distanceToTargetMeters: z.number().nonnegative().optional(),
+  finalPose: pose2dSchema.optional(),
+  targetPoint: targetPointSchema.pick({ x: true, y: true }).optional(),
 });
 
 export type SimulationConfig = z.infer<typeof simulationConfigSchema>;

@@ -14,6 +14,8 @@ export function formatProductInstructionSource(source: string): string {
       return "Safety recovery";
     case "physical_bracket_recovery":
       return "Safety recovery (bracket)";
+    case "phase_recovery":
+      return "Phase recovery";
     case "initial_compiler":
       return "Initial compile";
     case "manual_correction":

@@ -8,6 +8,7 @@ export const instructionPatchSourceSchema = z.enum([
   "manual_correction",
   "ai_controller",
   "physical_bracket_recovery",
+  "phase_recovery",
 ]);
 
 export type InstructionPatchSource = z.infer<typeof instructionPatchSourceSchema>;
@@ -27,6 +28,16 @@ export const instructionPatchChangeSchema = z.object({
 
 export type InstructionPatchChange = z.infer<typeof instructionPatchChangeSchema>;
 
+export const instructionPatchPhaseEvidenceSchema = z.object({
+  patchedPhase: z.enum(["differential_turn", "drive_forward"]),
+  frozenPhase: z.enum(["differential_turn", "drive_forward"]).optional(),
+  headingGate: z.enum(["accepted", "rejected"]),
+  headingErrorDeg: z.number().nonnegative(),
+  scaleFactor: z.number().positive().optional(),
+});
+
+export type InstructionPatchPhaseEvidence = z.infer<typeof instructionPatchPhaseEvidenceSchema>;
+
 export const instructionPatchSchema = z.object({
   source: instructionPatchSourceSchema,
   strategyId: z.string().min(1),
@@ -34,6 +45,7 @@ export const instructionPatchSchema = z.object({
   validationState: instructionValidationStateSchema,
   rationale: z.string().min(1),
   changes: z.array(instructionPatchChangeSchema),
+  phaseEvidence: instructionPatchPhaseEvidenceSchema.optional(),
 });
 
 export type InstructionPatch = z.infer<typeof instructionPatchSchema>;

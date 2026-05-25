@@ -69,15 +69,21 @@ function stepState(
   state: CarSimulationState,
   dtSec: number,
 ): CarSimulationState {
-  const { robot, mission, script } = context.input;
+  const { robot, script } = context.input;
   const motorSpeeds = getActiveMotorSpeeds(robot, script, state.timeMs);
   const normalizedOutputs = getNormalizedMotorOutputs(robot, motorSpeeds);
   const maxPower = getMotorMaxPower(robot);
 
-  const centerLinearSpeed = applyDirection(
-    computeCenterLinearSpeedMps(robot, motorSpeeds.leftMotorSpeed, motorSpeeds.rightMotorSpeed),
-    mission,
+  let centerLinearSpeed = computeCenterLinearSpeedMps(
+    robot,
+    motorSpeeds.leftMotorSpeed,
+    motorSpeeds.rightMotorSpeed,
   );
+
+  if (context.missionKind === "drive_distance" && context.input.mission.type === "drive_distance") {
+    centerLinearSpeed = applyDirection(centerLinearSpeed, context.input.mission);
+  }
+
   const angularVelocity = computeAngularVelocityRadPerSec(
     robot,
     motorSpeeds.leftMotorSpeed,
@@ -163,7 +169,11 @@ export function simulateDriveDistance(
 
   const batteryUsedWh = context.initialBatteryWh - state.batteryRemainingWh;
   const batteryUsedPercent = (batteryUsedWh / context.initialBatteryWh) * 100;
-  const status = evaluateMissionStatus(context, state.distanceTravelledMeters, stopReason);
+  const status = evaluateMissionStatus(context, state.distanceTravelledMeters, stopReason, {
+    x: state.x,
+    y: state.y,
+    headingRad: state.headingRad,
+  });
   const telemetry = telemetryDetails.map((detail) => ({
     timeMs: detail.timeMs,
     x: detail.x,
@@ -183,6 +193,9 @@ export function simulateDriveDistance(
     batteryUsedPercent,
     status,
     stopReason,
+    finalX: state.x,
+    finalY: state.y,
+    finalHeadingRad: state.headingRad,
   };
 
   return buildDriveDistanceRunOutcome(context, metrics);

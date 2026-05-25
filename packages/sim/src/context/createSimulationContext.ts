@@ -1,5 +1,6 @@
 import type { RobotDefinition } from "@modubot/domain";
 import { assertValidModuleScript, getStraightDriveTotalDurationMs } from "@modubot/dsl";
+import { computeReachPointPlan, isReachPointMissionIntent } from "@modubot/domain";
 
 import type { SimulationExecutionContext, SimulationInput } from "./simulationContextTypes.js";
 
@@ -20,19 +21,35 @@ function getMaxCommandDurationMs(input: SimulationInput): number {
   return getStraightDriveTotalDurationMs(input.script.commands);
 }
 
-/** Builds execution context from domain input. Validates drive-distance mission only. */
+/** Builds execution context from domain input. Supports drive-distance and reach-point missions. */
 export function createSimulationContext(input: SimulationInput): SimulationExecutionContext {
-  if (input.mission.type !== "drive_distance") {
-    throw new Error(`Unsupported mission type: ${input.mission.type}`);
-  }
-
   assertValidModuleScript(input.script, input.robot);
+
+  const missionKind = input.mission.type;
+  const targetDistanceMeters =
+    missionKind === "drive_distance"
+      ? input.mission.distanceMeters
+      : computeReachPointPlan(input.mission).driveDistanceMeters;
 
   return {
     input,
-    targetDistanceMeters: input.mission.distanceMeters,
+    targetDistanceMeters,
     toleranceMeters: input.mission.toleranceMeters,
     initialBatteryWh: getBatteryCapacityWh(input.robot),
     maxCommandDurationMs: getMaxCommandDurationMs(input),
+    missionKind,
   };
+}
+
+export function isReachPointSimulationContext(
+  context: SimulationExecutionContext,
+): context is SimulationExecutionContext & {
+  input: SimulationInput & {
+    mission: Extract<SimulationInput["mission"], { type: "reach_point_2d" }>;
+  };
+  missionKind: "reach_point_2d";
+} {
+  return (
+    context.missionKind === "reach_point_2d" && isReachPointMissionIntent(context.input.mission)
+  );
 }

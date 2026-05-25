@@ -9,6 +9,7 @@ import { LOCAL_AI_DEFAULT_POLICY_HEAD_ID } from "../constants.js";
 import { buildModuleCapabilityRefs } from "./validateProposal.js";
 import type { LocalAiControllerContext, LocalAiPolicyHeadId } from "./schemas.js";
 import { localAiControllerContextSchema } from "./schemas.js";
+import { toLocalAiControllerMissionIntent } from "./toLocalAiControllerMissionIntent.js";
 
 export type BuildLocalAiControllerContextParams = {
   sessionId: string;
@@ -51,7 +52,7 @@ export function buildLocalAiControllerContext(
     sessionId: params.sessionId,
     sourceText: params.sourceText,
     robot: params.robot,
-    mission: params.mission,
+    mission: toLocalAiControllerMissionIntent(params.mission),
     currentCandidate: toInstructionCandidate(params.currentScript, {
       versionLabel: params.currentScript.version,
       validationState: "validated",

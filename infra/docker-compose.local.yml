@@ -120,6 +120,7 @@ services:
       MODUBOT_CONTROLLER_HOST: 0.0.0.0
       MODUBOT_CONTROLLER_PORT: 8081
       MODUBOT_POLICY_STATE_DIR: /data/policy
+      MODUBOT_ENABLE_DEV_RESET: "true"
     volumes:
       - controller_policy_data:/data/policy
     healthcheck:

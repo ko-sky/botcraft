@@ -2,6 +2,7 @@ import type { ModuleScript } from "@modubot/dsl";
 
 import { DRIVE_DISTANCE_DURATION_PATCH_STRATEGY_ID } from "../patching/constants.js";
 import { BRACKET_RECOVERY_STRATEGY_ID } from "../patching/bracketRecovery/constants.js";
+import { REACH_POINT_PHASE_PATCH_STRATEGY_ID } from "../patching/reachPointPatchConstants.js";
 import { LOCAL_AI_CONTROLLER_STRATEGY_ID } from "../localAi/constants.js";
 import type { BestRunSelection } from "../schemas/bestRunSelection.js";
 import type { TrainingLoopResult } from "../schemas/loop.js";
@@ -38,6 +39,10 @@ export function resolveInstructionPatchSource(strategyId: string): InstructionPa
 
   if (strategyId === BRACKET_RECOVERY_STRATEGY_ID) {
     return "physical_bracket_recovery";
+  }
+
+  if (strategyId === REACH_POINT_PHASE_PATCH_STRATEGY_ID) {
+    return "phase_recovery";
   }
 
   return "heuristic_optimizer";
@@ -90,6 +95,9 @@ export function toInstructionPatchFromModuleScriptPatchResult(
     validationState: validationStateFromResult(result.validationResult.ok),
     rationale: result.patchReason,
     changes: result.patches.map(toInstructionPatchChange),
+    ...(result.instructionPatch.phaseEvidence !== undefined
+      ? { phaseEvidence: result.instructionPatch.phaseEvidence }
+      : {}),
   });
 }
 

@@ -1,4 +1,5 @@
-import type { LocalAiTrainUpdateResult } from "./types.js";
+import type { LocalAiLearningResetResult, LocalAiTrainUpdateResult } from "./types.js";
+import { buildCheckpointId } from "../learning/evidenceSchemas.js";
 
 /** Minimal valid train response for tests and stubs (EPIC-09 Stream B fields). */
 export function createMockLocalAiTrainResult(
@@ -18,6 +19,26 @@ export function createMockLocalAiTrainResult(
     checkpointIdBefore: "policy-v0",
     checkpointIdAfter: "policy-v1",
     rewardMean: 0.5,
+    ...overrides,
+  };
+}
+
+/** Minimal valid learning reset response for tests and stubs. */
+export function createMockLocalAiResetResult(
+  overrides: Partial<LocalAiLearningResetResult> = {},
+): LocalAiLearningResetResult {
+  return {
+    status: "reset",
+    message: "Policy reset to baseline (was v3, now v0).",
+    policyVersion: 0,
+    checkpointId: buildCheckpointId(0),
+    updateCount: 0,
+    trainingSteps: 0,
+    totalExperienceCount: 0,
+    checkpointArchived: true,
+    archivePath: "/data/policy/archives/policy-v3.pt",
+    experienceLogPreserved: true,
+    experienceLogEntryCount: 0,
     ...overrides,
   };
 }

@@ -1,5 +1,10 @@
 import type { SimulationResult, TelemetryPoint } from "@modubot/domain";
-import { simulationResultSchema, telemetryPointSchema } from "@modubot/domain";
+import {
+  evaluateReachPointOutcome,
+  isReachPointMissionIntent,
+  simulationResultSchema,
+  telemetryPointSchema,
+} from "@modubot/domain";
 
 import type { SimulationExecutionContext } from "../context/simulationContextTypes.js";
 import type { SimulationStopReason } from "../physics/carState.js";
@@ -20,6 +25,9 @@ export type DriveDistanceRunMetrics = {
   batteryUsedPercent: number;
   status: SimulationResult["status"];
   stopReason: SimulationStopReason;
+  finalX: number;
+  finalY: number;
+  finalHeadingRad: number;
 };
 
 export type DriveDistanceRunOutcome = {
@@ -46,9 +54,19 @@ export function evaluateMissionStatus(
   context: SimulationExecutionContext,
   actualDistanceMeters: number,
   stopReason: SimulationStopReason,
+  finalPose?: { x: number; y: number; headingRad: number },
 ): SimulationResult["status"] {
   if (stopReason === "battery_depleted") {
     return "failed";
+  }
+
+  if (
+    context.missionKind === "reach_point_2d" &&
+    isReachPointMissionIntent(context.input.mission) &&
+    finalPose !== undefined
+  ) {
+    const outcome = evaluateReachPointOutcome(finalPose, context.input.mission);
+    return outcome.withinSuccessRadius ? "success" : "failed";
   }
 
   return isWithinTargetBand(
@@ -65,6 +83,7 @@ export function evaluateFailureReason(
   actualDistanceMeters: number,
   stopReason: SimulationStopReason,
   status: SimulationResult["status"],
+  finalPose?: { x: number; y: number; headingRad: number },
 ): string | undefined {
   if (status === "success") {
     return undefined;
@@ -76,6 +95,15 @@ export function evaluateFailureReason(
 
   if (stopReason === "max_duration") {
     return `Simulation stopped after reaching maxDurationMs (${context.input.config.maxDurationMs} ms).`;
+  }
+
+  if (
+    context.missionKind === "reach_point_2d" &&
+    isReachPointMissionIntent(context.input.mission) &&
+    finalPose !== undefined
+  ) {
+    const outcome = evaluateReachPointOutcome(finalPose, context.input.mission);
+    return `Final position (${finalPose.x.toFixed(3)}, ${finalPose.y.toFixed(3)}) is ${outcome.distanceToTargetMeters.toFixed(3)} m from target — outside success radius ${context.toleranceMeters} m.`;
   }
 
   const minDistance = context.targetDistanceMeters - context.toleranceMeters;
@@ -96,21 +124,51 @@ export function buildDriveDistanceRunOutcome(
   context: SimulationExecutionContext,
   metrics: DriveDistanceRunMetrics,
 ): DriveDistanceRunOutcome {
+  const finalPose = {
+    x: metrics.finalX,
+    y: metrics.finalY,
+    headingRad: metrics.finalHeadingRad,
+  };
+
   const reason = evaluateFailureReason(
     context,
     metrics.actualDistanceMeters,
     metrics.stopReason,
     metrics.status,
+    finalPose,
   );
+
+  const reachPointOutcome =
+    context.missionKind === "reach_point_2d" && isReachPointMissionIntent(context.input.mission)
+      ? evaluateReachPointOutcome(finalPose, context.input.mission)
+      : null;
+
+  const reachPointMission =
+    reachPointOutcome !== null && isReachPointMissionIntent(context.input.mission)
+      ? context.input.mission
+      : null;
 
   const result = simulationResultSchema.parse({
     status: metrics.status,
     targetDistanceMeters: context.targetDistanceMeters,
     actualDistanceMeters: metrics.actualDistanceMeters,
-    errorMeters: metrics.actualDistanceMeters - context.targetDistanceMeters,
+    errorMeters:
+      reachPointOutcome !== null
+        ? reachPointOutcome.signedDistanceErrorMeters
+        : metrics.actualDistanceMeters - context.targetDistanceMeters,
     durationMs: metrics.durationMs,
     batteryUsedWh: metrics.batteryUsedWh,
     telemetry: metrics.telemetry,
+    ...(reachPointOutcome !== null && reachPointMission !== null
+      ? {
+          distanceToTargetMeters: reachPointOutcome.distanceToTargetMeters,
+          finalPose,
+          targetPoint: {
+            x: reachPointMission.target.x,
+            y: reachPointMission.target.y,
+          },
+        }
+      : {}),
   });
 
   for (const point of metrics.telemetry) {

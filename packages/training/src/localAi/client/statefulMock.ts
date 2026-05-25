@@ -1,7 +1,7 @@
 import type { LocalAiControllerContext } from "../boundary/schemas.js";
 import { LOCAL_AI_CONTROLLER_STRATEGY_ID } from "../constants.js";
 import { buildCheckpointId } from "../learning/evidenceSchemas.js";
-import { createMockLocalAiTrainResult } from "./testFixtures.js";
+import { createMockLocalAiTrainResult, createMockLocalAiResetResult } from "./testFixtures.js";
 import type {
   LocalAiControllerClient,
   LocalAiControllerMetadata,
@@ -177,6 +177,19 @@ export function createStatefulLocalAiControllerClient(options?: {
       });
 
       return result;
+    },
+    resetLearning: async () => {
+      const beforeVersion = state.policyVersion;
+      reset();
+
+      return createMockLocalAiResetResult({
+        message: `Policy reset to baseline (was v${beforeVersion}, now v${state.policyVersion}).`,
+        policyVersion: state.policyVersion,
+        checkpointId: buildCheckpointId(state.policyVersion),
+        updateCount: state.updateCount,
+        trainingSteps: state.trainingSteps,
+        totalExperienceCount: state.totalExperienceCount,
+      });
     },
   };
 

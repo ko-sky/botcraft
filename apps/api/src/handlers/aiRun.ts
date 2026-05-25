@@ -1,9 +1,10 @@
-import type { DriveDistanceMissionIntent } from "@modubot/domain";
+import type { MissionIntent } from "@modubot/domain";
+import { computeReachPointPlan, isReachPointMissionIntent } from "@modubot/domain";
 import type { ModuleScript } from "@modubot/dsl";
 import type { RobotDefinition } from "@modubot/domain";
 
-import { parseAndCompileMission } from "@modubot/compiler";
-import { runDriveDistanceSimulation } from "@modubot/sim";
+import { compileProductMission } from "../services/missionTarget.js";
+import { runProductSimulation } from "../services/runProductSimulation.js";
 import {
   buildCheckpointId,
   createLocalAiControllerPatchStrategy,
@@ -33,8 +34,6 @@ import {
 import { resolveTrainingLocalAiClient } from "./trainingRun.js";
 import { resolveLocalAiControllerConfig } from "../services/localAiController.js";
 import { resolveMvpRobot } from "../services/mvpRobot.js";
-import { resolveProductMissionText } from "../services/missionTarget.js";
-import { buildMvpWorldForMission, resolveMvpSimulationConfig } from "../services/mvpSimulation.js";
 
 async function readPolicyMetadata(
   client: ReturnType<typeof resolveTrainingLocalAiClient>,
@@ -51,18 +50,20 @@ async function readPolicyMetadata(
   };
 }
 
+function resolveTrainingTargetDistance(intent: MissionIntent): number {
+  if (isReachPointMissionIntent(intent)) {
+    return computeReachPointPlan(intent).driveDistanceMeters;
+  }
+
+  return intent.distanceMeters;
+}
+
 function runMvpSimulation(params: {
   robot: RobotDefinition;
-  intent: DriveDistanceMissionIntent;
+  intent: MissionIntent;
   script: ModuleScript;
 }) {
-  return runDriveDistanceSimulation({
-    robot: params.robot,
-    mission: params.intent,
-    world: buildMvpWorldForMission(params.intent),
-    config: resolveMvpSimulationConfig(),
-    script: params.script,
-  });
+  return runProductSimulation(params);
 }
 
 /**
@@ -88,11 +89,11 @@ export async function executeAiRun(
   }
 
   const robot = resolveMvpRobot(request.robotId);
-  const missionText = resolveProductMissionText({
+  const compiled = compileProductMission({
     missionText: request.missionText,
+    robot,
     ...(request.targetPoint !== undefined ? { targetPoint: request.targetPoint } : {}),
   });
-  const compiled = parseAndCompileMission(missionText, robot);
 
   if (compiled.status === "failed") {
     return buildPipelineError({
@@ -139,9 +140,10 @@ export async function executeAiRun(
     scriptVersion: compiled.script.version,
     script: compiled.script,
     result: baselineOutput.result,
-    targetDistanceMeters: compiled.intent.distanceMeters,
+    targetDistanceMeters: resolveTrainingTargetDistance(compiled.intent),
     toleranceMeters: compiled.intent.toleranceMeters,
     reason: baselineOutput.reason ?? null,
+    missionIntent: compiled.intent,
   });
 
   const patchStrategy = createLocalAiControllerPatchStrategy({
@@ -203,9 +205,10 @@ export async function executeAiRun(
     scriptVersion: executionScript.version,
     script: executionScript,
     result: attemptOutput.result,
-    targetDistanceMeters: compiled.intent.distanceMeters,
+    targetDistanceMeters: resolveTrainingTargetDistance(compiled.intent),
     toleranceMeters: compiled.intent.toleranceMeters,
     reason: attemptOutput.reason ?? null,
+    missionIntent: compiled.intent,
   });
 
   const policyAfter = await readPolicyMetadata(client);

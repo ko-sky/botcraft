@@ -1,8 +1,10 @@
 import type { MissionIntent, RobotDefinition, ValidationIssue } from "@modubot/domain";
+import { isReachPointMissionIntent } from "@modubot/domain";
 import { validateModuleScript } from "@modubot/dsl";
 
 import type { CompilerIssue, CompilerNote, MissionCompileResult } from "../types/compilerTypes.js";
 import { compileDriveDistanceMission } from "./compileDriveDistance.js";
+import { compileReachPointMission } from "./compileReachPoint.js";
 
 export const MISSION_COMPILE_CODES = {
   UNSUPPORTED_MISSION_TYPE: "UNSUPPORTED_MISSION_TYPE",
@@ -32,7 +34,14 @@ export function compileMissionIntent(
   intent: MissionIntent,
   robot: RobotDefinition,
 ): MissionCompileResult {
-  if (intent.type !== "drive_distance") {
+  const compiled =
+    intent.type === "drive_distance"
+      ? compileDriveDistanceMission(intent, robot)
+      : isReachPointMissionIntent(intent)
+        ? compileReachPointMission(intent, robot)
+        : null;
+
+  if (compiled === null) {
     return {
       ok: false,
       issues: [
@@ -46,7 +55,7 @@ export function compileMissionIntent(
     };
   }
 
-  const { script, notes, strategy } = compileDriveDistanceMission(intent, robot);
+  const { script, notes, strategy } = compiled;
   const validation = validateModuleScript(script, robot);
 
   if (!validation.ok) {

@@ -20,6 +20,8 @@ export function formatPatchSource(
       return "AI controller";
     case "physical_bracket_recovery":
       return "Bracket recovery (physics)";
+    case "phase_recovery":
+      return "Phase recovery (2D target)";
     case "initial_compiler":
       return "Initial compiler";
     case "manual_correction":

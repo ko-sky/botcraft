@@ -178,7 +178,7 @@ describe("@modubot/dsl validateModuleScript", () => {
     }
   });
 
-  it("incompatible left/right motor durations fail with INCOMPATIBLE_MOTOR_DURATIONS", () => {
+  it("incompatible left/right motor durations fail with INCOMPATIBLE_DIFFERENTIAL_PHASES", () => {
     const result = validateModuleScript(
       driveScript({
         commands: [
@@ -191,10 +191,26 @@ describe("@modubot/dsl validateModuleScript", () => {
 
     expect(result.ok).toBe(false);
     if (!result.ok) {
-      expect(result.issues.some((issue) => issue.code === CODES.INCOMPATIBLE_MOTOR_DURATIONS)).toBe(
-        true,
-      );
+      expect(
+        result.issues.some((issue) => issue.code === CODES.INCOMPATIBLE_DIFFERENTIAL_PHASES),
+      ).toBe(true);
     }
+  });
+
+  it("accepts valid turn-in-place followed by straight drive", () => {
+    const result = validateModuleScript(
+      driveScript({
+        commands: [
+          { moduleId: "left_motor", op: "ROTATE", speed: -0.7, durationMs: 1000 },
+          { moduleId: "right_motor", op: "ROTATE", speed: 0.7, durationMs: 1000 },
+          { moduleId: "left_motor", op: "ROTATE", speed: 0.7, durationMs: 2000 },
+          { moduleId: "right_motor", op: "ROTATE", speed: 0.7, durationMs: 2000 },
+        ],
+      }),
+      simpleCarV1RobotDefinition,
+    );
+
+    expect(result).toEqual({ ok: true });
   });
 
   it("unsupported operation fails with UNSUPPORTED_OPERATION", () => {
