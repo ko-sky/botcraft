@@ -13,13 +13,13 @@ Support long `drive_distance` missions (e.g. **drive 100 meters**) by splitting 
 
 ## Segmentation strategy
 
-| Parameter | Value |
-| --------- | ----- |
-| Max segment duration (`MAX_MOTOR_COMMAND_DURATION_MS`) | **120 000 ms** |
-| Max total straight-drive duration | **600 000 ms** (10 min hard cap) |
-| Split algorithm | Full segments of 120 000 ms + remainder on final segment |
-| Motor sync | Interleaved `left_motor` / `right_motor` pairs per segment, equal speed & duration |
-| Short missions | Total ≤ 120 000 ms → single segment (unchanged) |
+| Parameter                                              | Value                                                                              |
+| ------------------------------------------------------ | ---------------------------------------------------------------------------------- |
+| Max segment duration (`MAX_MOTOR_COMMAND_DURATION_MS`) | **120 000 ms**                                                                     |
+| Max total straight-drive duration                      | **600 000 ms** (10 min hard cap)                                                   |
+| Split algorithm                                        | Full segments of 120 000 ms + remainder on final segment                           |
+| Motor sync                                             | Interleaved `left_motor` / `right_motor` pairs per segment, equal speed & duration |
+| Short missions                                         | Total ≤ 120 000 ms → single segment (unchanged)                                    |
 
 **Example — compile `drive 100 meters` (baseline 140 000 ms total):**
 
@@ -42,57 +42,57 @@ Compiler note: `DURATION_SEGMENTED` when `segmentCount > 1`.
 
 ### DSL — segmentation core
 
-| Path | Purpose |
-| ---- | ------- |
-| `packages/dsl/src/segmentation/straightDriveSegments.ts` | Split, build, parse, summarize segments |
-| `packages/dsl/src/segmentation/index.ts` | Barrel export |
-| `packages/dsl/src/segmentation/straightDriveSegments.test.ts` | Unit tests |
-| `packages/dsl/src/validation/validateModuleScript.ts` | Multi-segment straight-drive validation |
-| `packages/dsl/src/validation/issueCodes.ts` | `INCOMPATIBLE_MOTOR_SEGMENT_COUNT`, `INCOMPATIBLE_MOTOR_SEGMENT_SPEED`, `SEGMENT_DURATION_EXCEEDS_MAX` |
-| `packages/dsl/src/formatting/prettyPrintModuleScript.ts` | `# movement segments: N` pretty print |
+| Path                                                          | Purpose                                                                                                |
+| ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `packages/dsl/src/segmentation/straightDriveSegments.ts`      | Split, build, parse, summarize segments                                                                |
+| `packages/dsl/src/segmentation/index.ts`                      | Barrel export                                                                                          |
+| `packages/dsl/src/segmentation/straightDriveSegments.test.ts` | Unit tests                                                                                             |
+| `packages/dsl/src/validation/validateModuleScript.ts`         | Multi-segment straight-drive validation                                                                |
+| `packages/dsl/src/validation/issueCodes.ts`                   | `INCOMPATIBLE_MOTOR_SEGMENT_COUNT`, `INCOMPATIBLE_MOTOR_SEGMENT_SPEED`, `SEGMENT_DURATION_EXCEEDS_MAX` |
+| `packages/dsl/src/formatting/prettyPrintModuleScript.ts`      | `# movement segments: N` pretty print                                                                  |
 
 ### Compiler
 
-| Path | Purpose |
-| ---- | ------- |
-| `packages/compiler/src/compiler/compileDriveDistance.ts` | Segment when total duration > 120 000 ms |
-| `packages/compiler/src/compiler/compileDriveDistance.test.ts` | 10 m single segment, 100 m segmented |
+| Path                                                          | Purpose                                  |
+| ------------------------------------------------------------- | ---------------------------------------- |
+| `packages/compiler/src/compiler/compileDriveDistance.ts`      | Segment when total duration > 120 000 ms |
+| `packages/compiler/src/compiler/compileDriveDistance.test.ts` | 10 m single segment, 100 m segmented     |
 
 ### Simulation
 
-| Path | Purpose |
-| ---- | ------- |
-| `packages/sim/src/physics/motorControl.ts` | Sequential segment timeline via `parseStraightDriveSegments` |
-| `packages/sim/src/context/createSimulationContext.ts` | `maxCommandDurationMs` = total script duration |
-| `packages/sim/src/physics/simulateDriveDistance.ts` | `resolveEffectiveSimulationMaxDurationMs` for long runs |
-| `packages/sim/src/segmentedDrive.test.ts` | 100 m sequential execution, tuned success, 10 m anchor |
-| `packages/sim/src/golden.test.ts` | Updated effective-max semantics test |
+| Path                                                  | Purpose                                                      |
+| ----------------------------------------------------- | ------------------------------------------------------------ |
+| `packages/sim/src/physics/motorControl.ts`            | Sequential segment timeline via `parseStraightDriveSegments` |
+| `packages/sim/src/context/createSimulationContext.ts` | `maxCommandDurationMs` = total script duration               |
+| `packages/sim/src/physics/simulateDriveDistance.ts`   | `resolveEffectiveSimulationMaxDurationMs` for long runs      |
+| `packages/sim/src/segmentedDrive.test.ts`             | 100 m sequential execution, tuned success, 10 m anchor       |
+| `packages/sim/src/golden.test.ts`                     | Updated effective-max semantics test                         |
 
 ### Training / patching
 
-| Path | Purpose |
-| ---- | ------- |
-| `packages/training/src/patching/applyDurationPatch.ts` | Scale total duration → re-segment |
-| `packages/training/src/patching/bracketRecovery/motorPattern.ts` | Total duration for bracket recovery |
-| `packages/training/src/patching/bracketRecovery/proposeBracketRecoveryPatch.ts` | Uses merged absolute patch |
-| `packages/training/src/loop/runTrainingLoop.drive100m.test.ts` | Heuristic reaches 100 m in ≤10 runs |
+| Path                                                                            | Purpose                             |
+| ------------------------------------------------------------------------------- | ----------------------------------- |
+| `packages/training/src/patching/applyDurationPatch.ts`                          | Scale total duration → re-segment   |
+| `packages/training/src/patching/bracketRecovery/motorPattern.ts`                | Total duration for bracket recovery |
+| `packages/training/src/patching/bracketRecovery/proposeBracketRecoveryPatch.ts` | Uses merged absolute patch          |
+| `packages/training/src/loop/runTrainingLoop.drive100m.test.ts`                  | Heuristic reaches 100 m in ≤10 runs |
 
 ### API acceptance
 
-| Path | Purpose |
-| ---- | ------- |
-| `apps/api/src/regression/epic092FunctionalAnchor.ts` | Frozen 100 m anchors |
-| `apps/api/src/regression/epic092Fixtures.ts` | Unsafe AI mock → guard → heuristic fallback |
-| `apps/api/src/regression/epic092FunctionalAcceptance.test.ts` | Mission run + training acceptance |
+| Path                                                          | Purpose                                     |
+| ------------------------------------------------------------- | ------------------------------------------- |
+| `apps/api/src/regression/epic092FunctionalAnchor.ts`          | Frozen 100 m anchors                        |
+| `apps/api/src/regression/epic092Fixtures.ts`                  | Unsafe AI mock → guard → heuristic fallback |
+| `apps/api/src/regression/epic092FunctionalAcceptance.test.ts` | Mission run + training acceptance           |
 
 ### Web UI
 
-| Path | Purpose |
-| ---- | ------- |
-| `apps/web/src/lib/straight-drive-segmentation.ts` | Client-side segment summary |
+| Path                                                         | Purpose                                                   |
+| ------------------------------------------------------------ | --------------------------------------------------------- |
+| `apps/web/src/lib/straight-drive-segmentation.ts`            | Client-side segment summary                               |
 | `apps/web/src/components/StraightDriveSegmentationPanel.tsx` | Segment count, total duration, limit, per-module sequence |
-| `apps/web/src/components/MissionRuntimeLab.tsx` | Segmentation panel on single run |
-| `apps/web/src/components/TrainingResultsPanel.tsx` | Segmentation panel on best instruction |
+| `apps/web/src/components/MissionRuntimeLab.tsx`              | Segmentation panel on single run                          |
+| `apps/web/src/components/TrainingResultsPanel.tsx`           | Segmentation panel on best instruction                    |
 
 ---
 

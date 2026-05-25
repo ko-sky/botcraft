@@ -1,0 +1,72 @@
+---
+description: Git commit — по запросу пользователя; при завершении эпика commit обязателен вместе с docs
+alwaysApply: true
+---
+
+# Git commit
+
+## Когда коммитить
+
+| Ситуация | Commit |
+| -------- | ------ |
+| Пользователь явно просит («добавь коммит», «закоммить») | **Да** |
+| **Завершение эпика** (все стримы DONE) | **Да, обязательно** — см. `epic-completion-reports.mdc` |
+| Обычная работа без завершения эпика | **Нет**, пока пользователь не попросил |
+
+При завершении эпика commit **не ждёт** отдельной просьбы: после обновления `docs/reports/EPIC-NN.md`, `README.md`, `development-plan.md` агент **сам** делает `git add` + `git commit`.
+
+## Что включать в epic commit
+
+- Код и тесты эпика (если ещё не в git)
+- `docs/reports/EPIC-NN.md`
+- Правки `docs/reports/README.md`, `docs/development-plan.md`
+- Связанные stale-copy fixes (readiness `nextEpic`, и т.п.)
+
+Не включать: `.env`, credentials, `*.tsbuildinfo`, несвязанные WIP-файлы.
+
+## Сообщение
+
+- Эпик (код): `feat(epic-NN): …`
+- Эпик (только docs): `docs(epic-NN): completion report …`
+- HEREDOC: `git commit -m "$(cat <<'EOF'…EOF)"`.
+- **Никогда** не добавлять в текст коммита:
+  - `Co-authored-by: Cursor <cursoragent@cursor.com>`
+  - `Made-with: Cursor`
+  - любые attribution-трейлеры Cursor
+
+## Co-authored-by — обязательная пост-проверка
+
+Cursor часто дописывает `Co-authored-by` **после** `git commit`, даже если агент его не писал.
+
+После **каждого** коммита:
+
+```bash
+git log -1 --format=%B | grep -i cursoragent && echo "NEEDS AMEND"
+```
+
+Если attribution найден — **немедленно** переписать сообщение:
+
+```bash
+git commit --amend -m "$(cat <<'EOF'
+<subject>
+
+<body без Co-authored-by / Made-with>
+EOF
+)"
+```
+
+Amend допустим только если HEAD создан в текущей сессии и ветка **не** запушена.
+
+## Git hook (рекомендуется один раз на клон)
+
+```bash
+git config core.hooksPath infra/git-hooks
+```
+
+Hook `infra/git-hooks/prepare-commit-msg` срезает attribution до финализации коммита — работает и для коммитов из IDE.
+
+## Прочее
+
+- Не пушить без явной просьбы.
+- Не коммитить `.env`, credentials.
+- Не использовать `--no-verify` без явной просьбы.

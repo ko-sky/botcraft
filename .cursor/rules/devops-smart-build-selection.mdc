@@ -1,0 +1,423 @@
+---
+description: Smart build selection for ModuBot AI. Inspect repository changes and choose the minimal required build/test/Docker commands instead of rebuilding the full stack.
+globs:
+  - "**/*"
+alwaysApply: false
+---
+
+# DevOps — Smart Build Selection for ModuBot AI
+
+## Purpose
+
+Before running expensive Docker or monorepo commands, **inspect the project** and choose the **minimal sufficient** validation/build path.
+
+Do **not** blindly run:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d
+```
+
+That may pull or rebuild heavy optional services (Ollama ~GB-scale image, n8n, Postgres, controller runtime) even when the changed files only touch web/api TypeScript.
+
+Default workflow:
+
+```
+inspect changes → identify affected components → run focused validation → use Docker only when needed
+```
+
+---
+
+## Project layout (verify, do not assume)
+
+### Compose services
+
+Inspect before choosing commands:
+
+```bash
+docker compose -f infra/docker-compose.local.yml config --services
+docker compose -f infra/docker-compose.local.yml --profile ai-lab config --services
+```
+
+**Current layout** (`infra/docker-compose.local.yml`):
+
+| Scope | Services |
+|-------|----------|
+| **Default** (no profile) | `api`, `web` |
+| **Profile `ai-lab`** adds | `controller`, `n8n-postgres`, `n8n`, `ollama` |
+
+There is **only one optional profile: `ai-lab`**. There are no separate `controller`, `llm-lab`, or `workflow-lab` profiles.
+
+**Critical:** `--profile ai-lab` enables optional service definitions; **named `up SERVICE` still starts only what you list**. Example — controller only, no Ollama/n8n:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d controller
+```
+
+### Monorepo packages
+
+```bash
+cat package.json
+cat pnpm-workspace.yaml
+cat turbo.json
+```
+
+Workspace packages: `@modubot/web`, `@modubot/api`, `@modubot/shared`, `@modubot/domain`, `@modubot/dsl`, `@modubot/compiler`, `@modubot/sim`, `@modubot/training`.
+
+### Docker build chains (when `--build` matters)
+
+**api** image builds: `shared` → `domain` → `dsl` → `compiler` → `sim` → `training` → `api`.
+
+**web** image builds: `shared` → `domain` → `web`.
+
+**controller** image: Python in `services/controller/` (separate from pnpm chain).
+
+Changes in `packages/dsl`, `packages/compiler`, etc. affect **api** Docker rebuild; they affect **web** Docker only if web imports changed contracts.
+
+### Smoke scripts (root `package.json`)
+
+| Script | When |
+|--------|------|
+| `pnpm docker:smoke` | Baseline: api + web running, `LLM_PROVIDER=mock` |
+| `pnpm docker:smoke:ai-lab` | Controller + local_ai training path |
+| `pnpm docker:smoke:learning` | Multi-session checkpoint learning (EPIC-09) |
+
+---
+
+## Step 1 — Inspect project state
+
+Before choosing commands:
+
+```bash
+git status --short
+git diff --name-only
+git diff --name-only --cached
+```
+
+If scope is unclear, also inspect changed files from the task description.
+
+---
+
+## Step 2 — Classify changed files
+
+### Docs / rules only
+
+Paths: `docs/**`, `README.md`, `*.md`, `.cursor/rules/**`
+
+Run:
+
+```bash
+pnpm format:check
+```
+
+Do **not** run Docker.
+
+### Frontend only
+
+Paths: `apps/web/**`, `packages/shared/**` (if web imports), `packages/domain/**` (if web imports)
+
+Run:
+
+```bash
+pnpm --filter @modubot/web build
+pnpm --filter @modubot/web lint
+pnpm --filter @modubot/web typecheck
+```
+
+If shared/domain contracts changed:
+
+```bash
+pnpm --filter @modubot/domain test
+pnpm --filter @modubot/shared test
+```
+
+Docker **only if** these changed: `apps/web/Dockerfile`, `apps/web/package.json`, root `package.json`, `pnpm-lock.yaml`, `next.config.*`, `infra/docker-compose.local.yml`, or env args affecting web build.
+
+```bash
+docker compose -f infra/docker-compose.local.yml up --build -d web
+```
+
+Otherwise skip Docker for frontend source-only edits.
+
+### API / backend packages
+
+Paths: `apps/api/**`, `packages/domain/**`, `packages/dsl/**`, `packages/compiler/**`, `packages/sim/**`, `packages/training/**`, `packages/shared/**`
+
+Run **affected packages only**:
+
+```bash
+pnpm --filter @modubot/api test
+pnpm --filter @modubot/api build
+pnpm --filter @modubot/api lint
+pnpm --filter @modubot/api typecheck
+# plus filters for each touched package, e.g.:
+pnpm --filter @modubot/dsl test
+pnpm --filter @modubot/compiler test
+pnpm --filter @modubot/sim test
+pnpm --filter @modubot/training test
+```
+
+Do **not** run all package tests unless dependency impact is broad or unclear.
+
+Docker **only if** these changed: `apps/api/Dockerfile`, `apps/api/package.json`, root `package.json`, `pnpm-lock.yaml`, `infra/docker-compose.local.yml`, or any package in the api Docker build chain above.
+
+```bash
+docker compose -f infra/docker-compose.local.yml up --build -d api
+```
+
+### Training / local_ai TypeScript boundary
+
+Paths: `packages/training/**`, `apps/api/src/handlers/trainingRun.ts`, `apps/api/src/services/localAiController.ts`, related domain/dsl types
+
+Run:
+
+```bash
+pnpm --filter @modubot/training test
+pnpm --filter @modubot/api test
+pnpm --filter @modubot/training build
+pnpm --filter @modubot/api build
+```
+
+If web strategy UI changed, also run web build/lint/typecheck.
+
+Do **not** start controller unless changes or tests require `local_ai` runtime.
+
+### Python controller
+
+Paths: `services/controller/**`
+
+Inspect:
+
+```bash
+ls services/controller
+cat services/controller/README.md
+cat services/controller/pyproject.toml
+```
+
+Local validation (preferred first):
+
+```bash
+cd services/controller && pytest
+# optional: bash scripts/smoke.sh
+```
+
+Docker **only when** Docker behavior or controller integration is the task:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d controller
+```
+
+Do **not** start Ollama/n8n/Postgres for controller-only changes.
+
+If API contract changed, also run `@modubot/api` tests; smoke with `pnpm docker:smoke:ai-lab` only when validating end-to-end local_ai.
+
+### n8n / workflows
+
+Paths: `infra/n8n/**`, workflow JSON, webhook docs
+
+Start **only** n8n stack:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up -d n8n-postgres n8n
+```
+
+Do not rebuild api/web/controller unless compose/env changed.
+
+### Ollama / LLM config
+
+Paths: Ollama references, `LLM_PROVIDER`, `LLM_*`, future LLM critic code
+
+Start **only** Ollama:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up -d ollama
+```
+
+**Warn:** may download large images/models. Not needed for routine web/api/controller work.
+
+### Docker / infra
+
+Paths: `infra/docker-compose.local.yml`, `infra/docker-smoke*.sh`, `infra/env/**`, `apps/*/Dockerfile`, `services/*/Dockerfile`
+
+```bash
+docker compose -f infra/docker-compose.local.yml config
+docker compose -f infra/docker-compose.local.yml config --services
+docker compose -f infra/docker-compose.local.yml --profile ai-lab config --services
+```
+
+Build **only services whose Dockerfile or dependency manifests changed**. Do not run full ai-lab unless the task explicitly requires full-stack lab validation.
+
+---
+
+## Step 3 — Validation levels
+
+Use the **smallest level** that proves the change.
+
+### Level 0 — Docs/copy
+
+```bash
+pnpm format:check
+```
+
+### Level 1 — Focused package/app
+
+Examples:
+
+```bash
+pnpm --filter @modubot/web build
+pnpm --filter @modubot/api test
+pnpm --filter @modubot/training test
+cd services/controller && pytest
+```
+
+### Level 2 — Root quality gates
+
+When shared contracts, multiple packages, or cross-cutting logic changed:
+
+```bash
+pnpm build
+pnpm test
+pnpm lint
+pnpm typecheck
+pnpm format:check
+```
+
+### Level 3 — Docker baseline smoke
+
+When Dockerfiles, compose, env, api runtime, or web runtime changed:
+
+```bash
+docker compose -f infra/docker-compose.local.yml up --build -d api web
+pnpm docker:smoke
+```
+
+If only source changed and images are current:
+
+```bash
+docker compose -f infra/docker-compose.local.yml up -d api web
+pnpm docker:smoke
+```
+
+### Level 4 — Optional controller runtime
+
+When local_ai/controller integration must be verified:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d controller
+# ensure api is up (baseline or rebuild if api also changed)
+pnpm docker:smoke:ai-lab
+```
+
+For multi-session learning proof:
+
+```bash
+pnpm docker:smoke:learning
+```
+
+### Level 5 — Full AI lab
+
+Only when explicitly requested **or** changes touch multiple optional lab services together:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d
+```
+
+**Warn first:** pulls Ollama, n8n, Postgres, builds controller — slow and heavy.
+
+---
+
+## Step 4 — Rebuild decision rules
+
+| Situation | Command |
+|-----------|---------|
+| api source/packages only | Local pnpm filters; no Docker |
+| api Dockerfile / lockfile / compose | `up --build -d api` |
+| web source only | Local pnpm filters; no Docker |
+| web Dockerfile / lockfile / compose | `up --build -d web` |
+| Both api + web infra | `up --build -d api web` |
+| controller Python only | `pytest` locally; Docker: `--profile ai-lab up --build -d controller` |
+| n8n workflows only | `--profile ai-lab up -d n8n-postgres n8n` |
+| Ollama integration only | `--profile ai-lab up -d ollama` |
+| Full lab acceptance | `--profile ai-lab up --build -d` |
+
+Use `--build` only when changed: `Dockerfile`, `package.json`, `pnpm-lock.yaml`, `pyproject.toml`, `requirements.txt`, `docker-compose.local.yml`, env template affecting build.
+
+When unsure, prefer **local pnpm validation** before Docker rebuild.
+
+---
+
+## Step 5 — Service selection from paths
+
+| Changed paths | Primary | Also consider | Do not start |
+|---------------|---------|---------------|--------------|
+| `apps/web/**` only | web | — | api, controller, ollama, n8n |
+| `apps/api/**` only | api | web if shared response/UI contract | controller, ollama, n8n |
+| `packages/*` (backend) | api (+ package tests) | web if types consumed by UI | ollama, n8n unless task says so |
+| `services/controller/**` | controller | api if HTTP contract changed | ollama, n8n |
+| `infra/n8n/**` | n8n, n8n-postgres | — | api/web unless compose changed |
+| Ollama/LLM config | ollama | api if integration code changed | n8n unless task says so |
+
+---
+
+## Architecture constraints (preserve)
+
+- web → api only; controller optional
+- heuristic default; `local_ai` opt-in
+- DSL validation before simulation; simulation proof over AI self-report
+- Optional AI services must **not** be required for: `pnpm build`, `pnpm test`, `pnpm lint`, `pnpm typecheck`, `pnpm format:check`, default `pnpm docker:smoke`
+
+---
+
+## When to warn before expensive commands
+
+Warn or ask before:
+
+```bash
+docker compose -f infra/docker-compose.local.yml --profile ai-lab up --build -d
+docker pull ollama/ollama
+```
+
+Message pattern: *This may pull large images (Ollama) and start n8n/Postgres. For this change set, a smaller command is enough:* then suggest the targeted alternative from Step 4.
+
+---
+
+## Reporting format
+
+After validation, report:
+
+```
+Changed areas detected:
+- ...
+
+Minimal validation chosen:
+- Level N — ...
+
+Commands run:
+- ...
+
+Skipped intentionally:
+- full ai-lab / Ollama / n8n / controller
+Reason:
+- not affected by changed files
+
+Result:
+- pass / fail
+```
+
+On fail: likely cause + **next smallest** command to run.
+
+---
+
+## Non-goals
+
+Do **not**:
+
+- force full-stack rebuilds by default
+- make controller, Ollama, or n8n required for ordinary web/api work
+- run full ai-lab for routine TypeScript changes
+- remove or bypass existing smoke scripts
+- change product behavior while optimizing build workflow
+- loosen local_ai safety or bypass DSL validation
+
+## Related
+
+- DevOps **stream** work (Dockerfile/compose changes as primary deliverable): see `devops-stream-docker.mdc` — still requires targeted `--build` for affected services, not blind full ai-lab.

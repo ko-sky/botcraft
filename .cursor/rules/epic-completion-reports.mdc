@@ -1,41 +1,70 @@
 ---
-description: Обязательная фиксация completion report и git commit при завершении эпика
+description: Обязательная документация и git commit при завершении эпика — эпик не DONE без файлов в repo и коммита
 alwaysApply: true
 ---
 
-# Epic completion reports
+# Epic completion — документация + commit
 
-При завершении эпика (все стримы DONE) **обязательно** зафиксировать результат в репозитории — не только в ответе чата.
+Эпик считается **завершённым** только когда одновременно выполнено:
 
-## Что создать/обновить
+1. Все стримы реализованы и validation пройдена.
+2. Completion report и связанные docs **сохранены в репозитории**.
+3. Изменения **зафиксированы git commit** (см. `git-commit.mdc`).
 
-1. **`docs/reports/EPIC-NN.md`** — отчёт по шаблону EPIC-00/01/02:
+Ответ в чате **не заменяет** файлы в `docs/reports/` и **не заменяет** commit.
+
+## Обязательный порядок (финальный стрим QA/docs)
+
+Выполнять **в конце эпика**, когда известен финальный scope (обычно последний стрим — Final QA / Docs):
+
+```
+[ ] 1. Прогнать validation (build, test, lint, typecheck, format:check; Docker smoke — если DevOps-стрим)
+[ ] 2. Создать/обновить docs (см. ниже)
+[ ] 3. git add + git commit (обязательно, без ожидания отдельной просьбы пользователя)
+[ ] 4. Пост-проверка commit message (без Co-authored-by — см. git-commit.mdc)
+[ ] 5. Кратко сообщить пользователю: путь к отчёту + hash коммита
+```
+
+**Не объявлять эпик DONE**, пока пункты 2 и 3 не выполнены.
+
+## Что создать/обновить в документации
+
+1. **`docs/reports/EPIC-NN.md`** — отчёт по шаблону EPIC-06/07:
    - Status: DONE, streams, goal
-   - Delivered artifacts, validation commands (реальные результаты)
+   - Delivered artifacts (пути к файлам)
+   - Validation commands с **реальными** результатами
    - Explicitly not implemented
    - Follow-up для следующего эпика (handoff)
 
-2. **`docs/reports/README.md`** — строка в таблице отчётов + timeline
+2. **`docs/reports/README.md`** — строка в таблице отчётов + строка в timeline
 
-3. **`docs/development-plan.md`** — минимально: статус DONE и ссылка на отчёт в секции эпика и в «Completion Reports»
+3. **`docs/development-plan.md`** — статус **DONE**, ссылка на отчёт в секции эпика и в «Completion Reports»
 
-4. **Git commit** — после обновления всех артефактов выше создать один коммит с реализацией и отчётом эпика.
+4. **Stale-copy** (если нужно): readiness panels (`nextEpic`), diagnostic route notes, устаревшие «deferred to EPIC-NN»
 
 ## Git commit
 
-- Выполнять **в конце** эпика, когда все стримы DONE и документация (п. 1–3) обновлена.
-- Один коммит на эпик: код, тесты, `docs/reports/EPIC-NN.md`, правки `README.md` и `development-plan.md`.
-- Сообщение в стиле репозитория, например: `feat(epic-NN): …` или `docs(epic-NN): completion report`.
-- Не пушить в remote, если пользователь явно не попросил.
-- Не коммитить секреты (`.env`, credentials и т.п.).
+См. **`git-commit.mdc`**. Кратко:
+
+- **Commit обязателен** при завершении эпика — это исключение из правила «коммит только по явной просьбе».
+- Предпочтительно **один коммит на эпик**: код + тесты + `EPIC-NN.md` + правки README/development-plan.
+- Если код уже закоммичен раньше — **обязателен отдельный commit** с документацией (`docs(epic-NN): completion report …`).
+- Не пушить в remote без явной просьбы пользователя.
+- Не коммитить секреты (`.env`, credentials), build artifacts (`*.tsbuildinfo`), несвязанные локальные правки.
+
+Примеры сообщений:
+
+- `feat(epic-07): training loop, API route, and web training UI`
+- `docs(epic-07): completion report and mark epic DONE`
 
 ## Именование
 
-- Файл отчёта: **`EPIC-NN.md`** (как EPIC-00.md, EPIC-01.md) — без kebab-case и суффиксов.
-- Последний стрим документации (Stream E) выполняется **после** реализации, когда известен финальный scope.
+- Файл отчёта: **`EPIC-NN.md`** (как EPIC-06.md) — без kebab-case и суффиксов.
+- Последний стрим документации выполняется **после** реализации, когда известен финальный scope (не обязательно «Stream E» — буква зависит от эпика).
 
 ## Когда не пропускать
 
-- Даже если отчёт уже описан в чате — он должен быть в `docs/reports/`.
-- Коммит обязателен: изменения эпика не считаются завершёнными, пока не зафиксированы в git.
+- Отчёт описан в чате, но файла `docs/reports/EPIC-NN.md` нет → **создать файл**.
+- Документация обновлена, но commit не сделан → **сделать commit**.
+- Пользователь просил «добавь коммит» / «файл не сохранился» → закрыть оба пробела: docs + git.
 - Не менять EPIC-00/01 docs без необходимости; не дублировать product-spec из `docs/*.md`.
